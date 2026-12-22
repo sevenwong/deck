@@ -393,7 +393,7 @@ final class PreferencesWindowController: NSWindowController {
         stack.addArrangedSubview(sectionTitle("面板外观", "调整下方参数可实时预览面板尺寸与位置。"))
 
         iconSizeSlider.cell = AccentSliderCell()
-        iconSizeSlider.minValue = 32; iconSizeSlider.maxValue = 54
+        iconSizeSlider.minValue = 32; iconSizeSlider.maxValue = 96
         iconSizeSlider.isContinuous = true
         iconSizeSlider.target = self; iconSizeSlider.action = #selector(appearanceChanged)
         iconSizeSlider.translatesAutoresizingMaskIntoConstraints = false
@@ -489,7 +489,7 @@ final class PreferencesWindowController: NSWindowController {
         }
 
         let a = store.appearance
-        iconSizeSlider.doubleValue = min(max(a.iconSize, 32), 54)
+        iconSizeSlider.doubleValue = min(max(a.iconSize, 32), 96)
         iconSizeValue.stringValue = "\(Int(a.iconSize)) px"
         let posIndex = ["center", "bottom", "top"].firstIndex(of: a.position) ?? 0
         positionPopup.selectItem(at: posIndex)

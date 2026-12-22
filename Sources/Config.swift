@@ -159,7 +159,7 @@ enum KeyTable {
 // MARK: - 外观
 
 struct Appearance: Codable, Equatable {
-    var iconSize: Double = 40      // 32 ~ 54 px
+    var iconSize: Double = 76      // 32 ~ 96 px（76 = 原视觉基准，1.0×）
     var position: String = "center" // center / bottom / top
     var screen: String = "mouse"    // mouse / main / focus
 
@@ -174,8 +174,8 @@ struct Appearance: Codable, Equatable {
         if let v = try c.decodeIfPresent(Double.self, forKey: .iconSize) {
             iconSize = v
         } else if let old = try c.decodeIfPresent(Double.self, forKey: .scale) {
-            // 旧版 scale → iconSize（旧基准 76px）
-            iconSize = min(54, max(32, old * 76))
+            // 旧版 scale → iconSize（基准 76px）
+            iconSize = min(96, max(32, old * 76))
         }
         if let v = try c.decodeIfPresent(String.self, forKey: .position) {
             position = v

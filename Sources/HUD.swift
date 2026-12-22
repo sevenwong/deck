@@ -39,16 +39,16 @@ final class HUDPanel: NSPanel {
 }
 
 final class HUDView: NSView {
-    // 基准几何（iconSize=40 时的像素值），其他尺寸按 iconSize/40 缩放
-    static let iconUnit: CGFloat = 40
-    private static let baseItemWidth: CGFloat = 104
-    private static let baseIconUnit: CGFloat = 40
+    // 基准几何（图标 76px、缩放 1.0× 时的像素值），其他尺寸按 scale 等比缩放
+    static let iconUnit: CGFloat = 76
+    private static let baseItemWidth: CGFloat = 108
+    private static let baseIconUnit: CGFloat = 76
     private static let baseFontSize: CGFloat = 12
     private static let baseNameHeight: CGFloat = 16
     private static let baseGap: CGFloat = 4
     private static let baseTopPad: CGFloat = 10
     private static let baseBottomPad: CGFloat = 12
-    private static let baseHPad: CGFloat = 18
+    private static let baseHPad: CGFloat = 20
     private static let baseRowGap: CGFloat = 10
     private static let baseHoverPad: CGFloat = 6
     private static let maxPerRow = 10
@@ -205,33 +205,23 @@ final class HUDView: NSView {
                 NSGraphicsContext.restoreGraphicsState()
             }
 
-            // 角标：kind == .none 不画；固定=黑底，自动=蓝底，未打开=灰描边
+            // 角标：kind == .none（没分到键）不画；黑底白字（原样式），未打开整体变淡
             if item.kind != .none && !item.number.isEmpty {
                 let badgeSize = 22 * scale
                 let badge = NSRect(
                     x: iconRect.minX - 6 * scale,
                     y: iconRect.maxY + 6 * scale - badgeSize,
                     width: badgeSize, height: badgeSize)
-                let fill: NSColor
-                switch item.kind {
-                case .pin:  fill = NSColor(calibratedWhite: 0.0, alpha: 0.78)
-                case .auto: fill = NSColor(calibratedRed: 0.0, green: 0.48, blue: 1.0, alpha: 0.92)
-                case .none: fill = .clear
-                }
-                if item.isRunning {
-                    fill.setFill()
-                } else {
-                    NSColor(calibratedWhite: 0.0, alpha: 0.42).setFill()
-                }
+                NSColor(calibratedWhite: 0.0, alpha: 0.78).setFill()
                 NSBezierPath(roundedRect: badge, xRadius: 6 * scale, yRadius: 6 * scale).fill()
-                NSColor(calibratedWhite: 1.0, alpha: item.isRunning ? 0.16 : 0.42).setStroke()
+                NSColor(calibratedWhite: 1.0, alpha: 0.16).setStroke()
                 let badgeEdge = NSBezierPath(roundedRect: badge, xRadius: 6 * scale, yRadius: 6 * scale)
                 badgeEdge.lineWidth = 1
                 badgeEdge.stroke()
 
                 let keyAttrs: [NSAttributedString.Key: Any] = [
                     .font: NSFont.boldSystemFont(ofSize: 11 * scale),
-                    .foregroundColor: NSColor.white.withAlphaComponent(item.isRunning ? 1.0 : 0.78)
+                    .foregroundColor: NSColor.white
                 ]
                 let keySize = (item.number as NSString).size(withAttributes: keyAttrs)
                 (item.number as NSString).draw(
@@ -379,7 +369,7 @@ final class HUDController {
         }
         let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
 
-        let s = CGFloat(min(max(appearance.iconSize, 32), 54)) / HUDView.iconUnit
+        let s = CGFloat(min(max(appearance.iconSize, 32), 96)) / HUDView.iconUnit
         view.scale = s
         var size = view.preferredSize
         let maxW = visible.width * 0.96

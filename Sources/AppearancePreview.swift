@@ -48,8 +48,8 @@ final class AppearancePreview: NSView {
 
         hudView.items = items
 
-        let userScale = CGFloat(min(max(a.iconSize, 32), 54)) / 40.0
-        hudView.scale = 54.0 / 40.0
+        let userScale = CGFloat(min(max(a.iconSize, 32), 96)) / HUDView.iconUnit
+        hudView.scale = 96.0 / HUDView.iconUnit
         let maxNatural = hudView.preferredSize
         var zoom = min(1, availW / max(maxNatural.width, 1))
         hudView.scale = userScale * zoom
