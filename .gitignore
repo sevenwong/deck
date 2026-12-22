@@ -1,0 +1,20 @@
+# 构建产物
+build/
+
+# 私钥与自签证书（含密码的 p12，绝不能进公开仓库）
+signing/*.pem
+signing/*.p12
+signing/qs-cert.cnf
+
+# 重构前备份
+Sources.bak.*/
+
+# 系统与 IDE 噪声
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# 本地日志与临时产物
+*.log
+*.tmp

@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Deck · 偏好设置</title>
+<style>
+  :root{
+    --blue:#007aff; --blue-soft:#eaf3ff;
+    --text:#1c1c1e; --sub:#6e6e73; --faint:#909096;
+    --bg:#f2f2f7; --card:#fff; --fill:#ebebf0; --line:rgba(0,0,0,.09);
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; min-height:100vh; background:#d8d9df;
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif;
+    color:var(--text); display:flex; align-items:flex-start; justify-content:center;
+    padding:26px 16px; -webkit-font-smoothing:antialiased;
+  }
+  .win{width:688px;background:var(--bg);border-radius:12px;overflow:hidden;
+    box-shadow:0 30px 84px rgba(0,0,0,.3),0 0 0 .5px rgba(0,0,0,.14);}
+  .titlebar{height:38px;display:flex;align-items:center;padding:0 15px;position:relative;
+    background:linear-gradient(180deg,#f7f7f9,#eeeff2);border-bottom:.5px solid #d3d3d8;}
+  .lights{display:flex;gap:8px}.lights span{width:12px;height:12px;border-radius:50%;display:block}
+  .lights .r{background:#ff5f57}.lights .y{background:#febc2e}.lights .g{background:#28c840}
+  .win-title{position:absolute;left:0;right:0;text-align:center;font-size:13px;font-weight:600;color:#3a3a3c;}
+  .tabs{display:flex;justify-content:center;gap:4px;padding:9px 0 0;background:#eeeff2;border-bottom:.5px solid #d3d3d8;}
+  .tab{border:0;background:transparent;padding:6px 26px 9px;cursor:pointer;font-size:12.5px;
+    color:#4a4a4e;font-weight:500;border-bottom:2px solid transparent;}
+  .tab:hover{color:#000}.tab.on{color:var(--blue);border-bottom-color:var(--blue);}
+  .body{padding:18px 22px 22px;}
+  .pane{display:none}.pane.on{display:block;}
+  .sec{margin-bottom:15px}.sec:last-child{margin-bottom:0;}
+  .sec-h{font-size:11px;font-weight:600;color:var(--faint);margin:0 0 8px 2px;letter-spacing:.2px;}
+  .card{background:var(--card);border:.5px solid var(--line);border-radius:10px;padding:15px 17px;}
+
+  /* 通用页 */
+  .触发行{display:flex;align-items:center;gap:14px;}
+  .seg{display:inline-flex;background:var(--fill);border-radius:8px;padding:2px;gap:2px;}
+  .seg button{appearance:none;border:0;background:transparent;border-radius:6px;padding:6px 15px;
+    font-size:12.5px;color:var(--text);cursor:pointer;}
+  .seg button.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.16);font-weight:600;}
+  .note{font-size:11.5px;color:var(--sub);line-height:1.55;}
+  .mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px;}
+  .mode{border:.5px solid var(--line);border-radius:10px;padding:13px 15px;cursor:pointer;
+    background:#fff;transition:.15s;position:relative;}
+  .mode:hover{background:#fafafc;}
+  .mode.on{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 .5px var(--blue) inset;}
+  .mode .tick{position:absolute;top:12px;right:13px;width:16px;height:16px;border-radius:50%;
+    border:1.5px solid #c7c7cc;}
+  .mode.on .tick{border-color:var(--blue);background:var(--blue);
+    box-shadow:inset 0 0 0 3px var(--blue-soft);}
+  .mode b{display:block;font-size:13px;font-weight:600;}
+  .mode p{margin:6px 0 0;font-size:11.5px;color:var(--sub);line-height:1.55;}
+
+  /* 键盘 */
+  .cols{display:grid;grid-template-columns:0.85fr 1.15fr;gap:20px;align-items:start;}
+  .radios{display:flex;flex-direction:column;gap:9px;}
+  .radios label{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;}
+  input[type=radio]{accent-color:var(--blue);width:15px;height:15px;margin:0;}
+  .kbd-wrap{background:#fafafc;border:.5px solid #e4e4e9;border-radius:9px;padding:11px 10px 9px;}
+  .kbd-row{display:flex;justify-content:center;gap:5px;margin-bottom:5px}
+  .kbd-row:last-child{margin-bottom:0;}
+  .key{width:26px;height:26px;display:flex;align-items:center;justify-content:center;
+    font-size:11px;font-weight:600;border-radius:5px;background:#e9e9ee;color:#b4b4ba;
+    border:.5px solid #dedee3;transition:.15s;}
+  .key.on{background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 1px 2px rgba(0,122,255,.35);}
+  .meta{font-size:11.5px;color:var(--sub);margin-top:10px;line-height:1.55}
+  .meta b{color:var(--text)}
+  .legend-x{display:flex;gap:14px;font-size:11px;color:var(--faint);margin-top:7px;}
+  .legend-x i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+  .tip{font-size:11px;color:var(--faint);margin-top:11px;line-height:1.55;}
+
+  /* 键位列表 */
+  .app-row{display:flex;align-items:center;gap:11px;padding:9px 2px;border-bottom:.5px solid var(--line);}
+  .app-row:last-child{border-bottom:0;}
+  .badge{width:28px;height:28px;flex:none;display:flex;align-items:center;justify-content:center;
+    font-size:12px;font-weight:700;border-radius:7px;background:#1c1c1e;color:#fff;}
+  .badge.none{background:var(--fill);color:#a0a0a6;font-size:10px;font-weight:600;}
+  .app-ic{width:28px;height:28px;flex:none;border-radius:7px;background:linear-gradient(135deg,#8e9bff,#5b6ee0);}
+  .app-name{flex:1;font-size:12.5px;}
+  .tag{font-size:10.5px;padding:3px 8px;border-radius:20px;flex:none;}
+  .tag.fix{background:var(--blue-soft);color:#0a6ed1}.tag.auto{background:var(--fill);color:var(--sub);}
+  .btn{appearance:none;border:.5px solid #c7c7cc;background:#fff;border-radius:6px;
+    font-size:11.5px;padding:5px 11px;cursor:pointer;color:var(--text);min-width:52px;}
+  .btn:hover{background:#f4f4f6}
+  .btn.rec{background:#ff3b30;color:#fff;border-color:#ff3b30;min-width:76px;}
+  .dim{opacity:.45;}
+  .add{width:100%;margin-top:10px;padding:8px;border:1px dashed #c7c7cc;border-radius:8px;
+    background:transparent;color:var(--sub);font-size:12px;cursor:pointer;}
+  .add:hover{background:#fafafc;color:var(--text);}
+
+  /* 预览 */
+  .stage{background:linear-gradient(160deg,#2c3040,#191b24);border-radius:10px;padding:18px 14px;}
+  .hud{display:inline-flex;gap:9px;background:rgba(28,28,30,.93);padding:12px 14px;border-radius:16px;
+    box-shadow:0 8px 30px rgba(0,0,0,.45);}
+  .cell{width:62px;text-align:center;color:#fff;position:relative;}
+  .cell .ci{width:38px;height:38px;margin:0 auto 6px;border-radius:9px;background:linear-gradient(135deg,#8e9bff,#5b6ee0);}
+  .cell.dim .ci,.cell.dim .nm{opacity:.35;}
+  .cell .bk{position:absolute;top:-4px;left:9px;width:18px;height:18px;border-radius:5px;
+    background:rgba(0,0,0,.72);color:#fff;font-size:10px;font-weight:700;line-height:18px;}
+  .cell.dim .bk{background:transparent;border:1px solid rgba(255,255,255,.5);color:#bbb;}
+  .cell.nobk .bk{display:none;}
+  .nm{font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .legend{display:flex;gap:16px;margin-top:13px;font-size:10.5px;color:#c9c9d0;flex-wrap:wrap;}
+  .legend span{display:flex;align-items:center;gap:5px;}
+  .dot{width:9px;height:9px;border-radius:3px;display:inline-block;}
+
+  /* 外观 */
+  .rowline{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:.5px solid var(--line);}
+  .rowline:last-child{border-bottom:0;}
+  .rowline .lab{font-size:12.5px;color:var(--text)}
+  .fake-menu{margin-top:14px;background:linear-gradient(#fbfbfd,#f1f1f5);border:.5px solid #e2e2e7;
+    border-radius:9px;height:104px;position:relative;overflow:hidden;}
+  .fake-bar{position:absolute;top:0;left:0;right:0;height:26px;background:rgba(255,255,255,.75);
+    border-bottom:.5px solid #e2e2e7;}
+  .fake-icon{position:absolute;top:6px;right:150px;width:15px;height:15px;border:1.4px solid #2b2b2e;border-radius:3px;}
+  .mini-hud{position:absolute;top:31px;left:50%;transform:translateX(-50%);display:flex;gap:7px;
+    background:rgba(30,30,32,.94);padding:8px 10px;border-radius:12px;}
+  .mini-cell{width:44px;text-align:center;color:#fff;font-size:9px;}
+  .mini-cell i{display:block;width:28px;height:28px;margin:0 auto 4px;border-radius:7px;background:#8e9bff;}
+  .mini-cell b{display:inline-block;font-size:9px;background:rgba(0,0,0,.6);border-radius:3px;padding:0 3px;}
+
+  .foot{font-size:10.5px;color:var(--faint);margin-top:12px;line-height:1.55;}
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar">
+    <div class="lights"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+    <div class="win-title">Deck 偏好设置</div>
+  </div>
+  <div class="tabs">
+    <button class="tab on" data-tab="general">通用</button>
+    <button class="tab" data-tab="keys">键位</button>
+    <button class="tab" data-tab="look">外观</button>
+  </div>
+  <div class="body">
+
+    <!-- ===== 通用 ===== -->
+    <div class="pane on" id="pane-general">
+      <div class="sec">
+        <div class="sec-h">触发键</div>
+        <div class="card">
+          <div class="触发行">
+            <div class="seg" id="triggerSeg">
+              <button class="on">Control ⌃</button>
+              <button>Option ⌥</button>
+              <button>Command ⌘</button>
+              <button>Shift ⇧</button>
+            </div>
+            <div class="note">按住触发键弹出面板，松开收起。左右两颗同名键都能触发，普通和高级模式共用这一个设置。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-h">键位模式</div>
+        <div class="mode-grid" id="modeGrid">
+          <div class="mode on" data-mode="normal"><span class="tick"></span>
+            <b>普通模式</b>
+            <p>选数字/字母和键盘区域，应用按打开顺序自动拿键，退出即释放。不用逐个设置。</p>
+          </div>
+          <div class="mode" data-mode="advanced"><span class="tick"></span>
+            <b>高级模式</b>
+            <p>逐个应用手动绑定字母或数字键，固定不变，还能给没打开的应用设启动键。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="foot">模式二选一，切换不会丢配置。具体键位在上方「键位」页设置。</div>
+    </div>
+
+    <!-- ===== 键位 ===== -->
+    <div class="pane" id="pane-keys">
+      <!-- 普通模式 -->
+      <div id="keysNormal">
+        <div class="sec">
+          <div class="sec-h">用哪些键切换应用</div>
+          <div class="card">
+            <div class="cols">
+              <div>
+                <div class="radios">
+                  <label><input type="radio" name="char" value="both" checked> 数字和字母</label>
+                  <label><input type="radio" name="char" value="num"> 仅数字</label>
+                  <label><input type="radio" name="char" value="alpha"> 仅字母</label>
+                </div>
+                <div style="height:14px"></div>
+                <div class="radios">
+                  <label><input type="radio" name="layout" value="full"> 全尺寸</label>
+                  <label><input type="radio" name="layout" value="left" checked> 左手区域</label>
+                  <label><input type="radio" name="layout" value="right"> 右手区域</label>
+                </div>
+              </div>
+              <div>
+                <div class="kbd-wrap"><div id="kbd"></div></div>
+                <div class="meta" id="meta"></div>
+                <div class="legend-x">
+                  <span><i style="background:var(--blue)"></i>可用键</span>
+                  <span><i style="background:#e9e9ee"></i>不启用</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="sec">
+          <div class="sec-h">面板里的效果</div>
+          <div class="card">
+            <div class="stage">
+              <div class="hud">
+                <div class="cell"><div class="bk">1</div><div class="ci"></div><div class="nm">Chrome</div></div>
+                <div class="cell"><div class="bk">2</div><div class="ci" style="background:linear-gradient(135deg,#5ac8fa,#0a84ff)"></div><div class="nm">微信</div></div>
+                <div class="cell"><div class="bk">3</div><div class="ci" style="background:linear-gradient(135deg,#30d158,#28a745)"></div><div class="nm">访达</div></div>
+                <div class="cell"><div class="bk">4</div><div class="ci" style="background:linear-gradient(135deg,#ff9f0a,#ff453a)"></div><div class="nm">终端</div></div>
+              </div>
+            </div>
+            <div class="tip">打开的应用按开启顺序占用高亮的键，角标就是按键。退出后键位释放给下一个应用。想固定某个应用的键，切到高级模式。</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 高级模式 -->
+      <div id="keysAdvanced" style="display:none">
+        <div class="sec">
+          <div class="sec-h">已绑定键位</div>
+          <div class="card">
+            <div class="app-row" data-key="1"><div class="badge">1</div><div class="app-ic"></div><div class="app-name">Google Chrome</div><span class="tag fix">固定</span><button class="btn">改键</button><button class="btn rm">移除</button></div>
+            <div class="app-row" data-key="Q"><div class="badge">Q</div><div class="app-ic" style="background:linear-gradient(135deg,#5ac8fa,#0a84ff)"></div><div class="app-name">微信</div><span class="tag fix">固定</span><button class="btn">改键</button><button class="btn rm">移除</button></div>
+            <div class="app-row dim" data-key="W"><div class="badge">W</div><div class="app-ic" style="background:linear-gradient(135deg,#ff9f0a,#ff453a)"></div><div class="app-name">终端（未打开）</div><span class="tag fix">固定</span><button class="btn">改键</button><button class="btn rm">移除</button></div>
+            <div class="app-row" data-key="A"><div class="badge">A</div><div class="app-ic" style="background:linear-gradient(135deg,#30d158,#28a745)"></div><div class="app-name">访达</div><span class="tag auto">自动</span><button class="btn">改键</button><button class="btn rm">移除</button></div>
+            <div class="app-row" data-key=""><div class="badge none">无</div><div class="app-ic" style="background:linear-gradient(135deg,#bf5af2,#8944ab)"></div><div class="app-name">备忘录（键位已满）</div><span class="tag auto">自动</span><button class="btn">改键</button><button class="btn rm">移除</button></div>
+            <button class="add">＋ 添加应用</button>
+          </div>
+          <div class="foot">「固定」= 手动改过或添加，退出也保留；「自动」= 打开时临时分配，退出即释放。移除后回到自动分配。目标键被占用时两个应用自动互换。</div>
+        </div>
+        <div class="sec">
+          <div class="sec-h">面板里的效果</div>
+          <div class="card">
+            <div class="stage">
+              <div class="hud">
+                <div class="cell"><div class="bk">1</div><div class="ci"></div><div class="nm">Chrome</div></div>
+                <div class="cell"><div class="bk">Q</div><div class="ci" style="background:linear-gradient(135deg,#5ac8fa,#0a84ff)"></div><div class="nm">微信</div></div>
+                <div class="cell dim"><div class="bk">W</div><div class="ci" style="background:linear-gradient(135deg,#ff9f0a,#ff453a)"></div><div class="nm">终端</div></div>
+                <div class="cell"><div class="bk">A</div><div class="ci" style="background:linear-gradient(135deg,#30d158,#28a745)"></div><div class="nm">访达</div></div>
+                <div class="cell nobk"><div class="bk">·</div><div class="ci" style="background:linear-gradient(135deg,#bf5af2,#8944ab)"></div><div class="nm">备忘录</div></div>
+              </div>
+              <div class="legend">
+                <span><i class="dot" style="background:#fff"></i>已打开</span>
+                <span><i class="dot" style="background:#7a7a80"></i>未打开（可点/可按键启动）</span>
+                <span><i class="dot" style="background:transparent;border:1px solid #888"></i>无角标（只能鼠标点）</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== 外观 ===== -->
+    <div class="pane" id="pane-look">
+      <div class="sec">
+        <div class="sec-h">面板</div>
+        <div class="card">
+          <div class="rowline"><span class="lab">大小</span><div class="seg"><button>小</button><button class="on">中</button><button>大</button></div></div>
+          <div class="rowline"><span class="lab">垂直位置</span><div class="seg"><button>靠上</button><button class="on">居中</button><button>靠下</button></div></div>
+          <div class="rowline"><span class="lab">显示位置</span><div class="seg"><button class="on">主屏幕</button><button>鼠标所在屏幕</button></div></div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-h">实时预览</div>
+        <div class="card">
+          <div class="fake-menu">
+            <div class="fake-bar"></div><div class="fake-icon"></div>
+            <div class="mini-hud">
+              <div class="mini-cell"><i></i><b>1</b></div>
+              <div class="mini-cell"><i style="background:#5ac8fa"></i><b>2</b></div>
+              <div class="mini-cell"><i style="background:#30d158"></i><b>3</b></div>
+            </div>
+          </div>
+          <div class="foot">菜单栏图标跟随系统深浅色自动反色。</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const ROWS=[
+    {k:'1',left:1},{k:'2',left:1},{k:'3',left:1},{k:'4',left:1},{k:'5',left:1},
+    {k:'6'},{k:'7'},{k:'8'},{k:'9'},{k:'0'},
+    {k:'Q',alpha:1,left:1},{k:'W',alpha:1,left:1},{k:'E',alpha:1,left:1},{k:'R',alpha:1,left:1},{k:'T',alpha:1,left:1},
+    {k:'Y',alpha:1},{k:'U',alpha:1},{k:'I',alpha:1},{k:'O',alpha:1},{k:'P',alpha:1},
+    {k:'A',alpha:1,left:1},{k:'S',alpha:1,left:1},{k:'D',alpha:1,left:1},{k:'F',alpha:1,left:1},{k:'G',alpha:1,left:1},
+    {k:'H',alpha:1},{k:'J',alpha:1},{k:'K',alpha:1},{k:'L',alpha:1},
+    {k:'Z',alpha:1,left:1},{k:'X',alpha:1,left:1},{k:'C',alpha:1,left:1},{k:'V',alpha:1,left:1},{k:'B',alpha:1,left:1},
+    {k:'N',alpha:1},{k:'M',alpha:1}
+  ];
+  const rows=[[0,10],[10,20],[20,29],[29,36]];
+  const state={mode:'normal',char:'both',layout:'left'};
+
+  function enabled(r){
+    const area = state.layout==='full' ? true : (state.layout==='left' ? !!r.left : !r.left);
+    const kind = state.char==='both' ? true : (state.char==='num' ? !r.alpha : !!r.alpha);
+    return area && kind;
+  }
+  function renderKbd(){
+    const kbd=document.getElementById('kbd'); kbd.innerHTML='';
+    let n=0;
+    rows.forEach(([a,b])=>{
+      const div=document.createElement('div'); div.className='kbd-row';
+      for(let i=a;i<b;i++){
+        const r=ROWS[i], on=enabled(r); if(on)n++;
+        const el=document.createElement('div');
+        el.className='key'+(on?' on':'');
+        el.textContent=r.k; div.appendChild(el);
+      }
+      kbd.appendChild(div);
+    });
+    const names={full:'全尺寸',left:'左手区域',right:'右手区域'};
+    const chars={both:'数字和字母',num:'仅数字',alpha:'仅字母'};
+    document.getElementById('meta').innerHTML='当前设置：<b>'+names[state.layout]+' · '+chars[state.char]+'</b>，共 <b>'+n+'</b> 个可用键。';
+  }
+  function applyMode(){
+    const adv = state.mode==='advanced';
+    document.getElementById('keysNormal').style.display = adv ? 'none' : 'block';
+    document.getElementById('keysAdvanced').style.display = adv ? 'block' : 'none';
+    document.querySelectorAll('.mode').forEach(el=>el.classList.toggle('on',el.dataset.mode===state.mode));
+  }
+  function goTab(name){
+    document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on',t.dataset.tab===name));
+    document.querySelectorAll('.pane').forEach(p=>p.classList.remove('on'));
+    document.getElementById('pane-'+name).classList.add('on');
+  }
+  document.querySelectorAll('.mode').forEach(el=>el.addEventListener('click',()=>{state.mode=el.dataset.mode;applyMode();}));
+  document.querySelectorAll('input[name=char]').forEach(r=>r.addEventListener('change',()=>{state.char=r.value;renderKbd();}));
+  document.querySelectorAll('input[name=layout]').forEach(r=>r.addEventListener('change',()=>{state.layout=r.value;renderKbd();}));
+  document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>goTab(t.dataset.tab)));
+  document.querySelectorAll('.seg').forEach(seg=>{
+    if(seg.id==='triggerSeg') seg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+      seg.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    }));
+    else seg.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+      seg.querySelectorAll('button').forEach(x=>x.classList.remove('on')); b.classList.add('on');
+    }));
+  });
+  document.querySelectorAll('.app-row .btn:not(.rm)').forEach(b=>b.addEventListener('click',()=>{
+    const row=b.closest('.app-row');
+    if(b.classList.contains('rec'))return;
+    document.querySelectorAll('.btn.rec').forEach(x=>{x.classList.remove('rec');x.textContent='改键';});
+    b.classList.add('rec'); b.textContent='按任意键…';
+    const done=(e)=>{
+      const k=e.key.toUpperCase();
+      if(k==='Escape'){b.classList.remove('rec');b.textContent='改键';window.removeEventListener('keydown',done,true);return;}
+      if(!/^[A-Z0-9]$/.test(k))return;
+      e.preventDefault(); row.querySelector('.badge').className='badge';
+      row.querySelector('.badge').textContent=k; row.dataset.key=k;
+      b.classList.remove('rec'); b.textContent='改键';
+      row.querySelector('.tag').className='tag fix'; row.querySelector('.tag').textContent='固定';
+      row.classList.remove('dim');
+      window.removeEventListener('keydown',done,true);
+    };
+    window.addEventListener('keydown',done,true);
+  }));
+  document.querySelectorAll('.btn.rm').forEach(b=>b.addEventListener('click',()=>{
+    const row=b.closest('.app-row');
+    row.querySelector('.tag').className='tag auto'; row.querySelector('.tag').textContent='自动';
+    const badge=row.querySelector('.badge');
+    if(badge.textContent==='无'){ badge.className='badge'; badge.textContent='S'; row.dataset.key='S'; }
+    b.textContent='已移除';
+  }));
+  renderKbd(); applyMode();
+</script>
+</body>
+</html>

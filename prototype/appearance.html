@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>QuickSwitch 偏好设置 · 外观页原型</title>
+<style>
+  :root {
+    --blue: #0a84ff;
+    --text: #1d1d1f;
+    --sub: #6e6e73;
+    --line: #d9d9de;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #e7e8ec;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ---------- 窗口外壳 ---------- */
+  .win {
+    width: 820px;
+    border-radius: 12px;
+    background: #f4f4f6;
+    box-shadow: 0 24px 70px rgba(0,0,0,.28), 0 0 0 .5px rgba(0,0,0,.18);
+    overflow: hidden;
+  }
+  .titlebar {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    padding: 0 14px;
+    position: relative;
+    background: linear-gradient(180deg, #ececef, #e6e6ea);
+    border-bottom: .5px solid #d2d2d7;
+  }
+  .lights { display: flex; gap: 8px; }
+  .lights span { width: 12px; height: 12px; border-radius: 50%; display: block; }
+  .lights .r { background: #ff5f57; }
+  .lights .y { background: #febc2e; }
+  .lights .g { background: #28c840; }
+  .win-title {
+    position: absolute; left: 0; right: 0; text-align: center;
+    font-size: 13px; font-weight: 600; color: #3a3a3c;
+  }
+
+  /* ---------- 顶部标签栏 ---------- */
+  .tabs {
+    display: flex; justify-content: center; gap: 6px;
+    padding: 10px 0 4px;
+    background: #ececef;
+    border-bottom: .5px solid #d2d2d7;
+  }
+  .tab {
+    appearance: none; border: 0; background: transparent;
+    width: 76px; padding: 6px 0 5px;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    border-radius: 8px; cursor: pointer;
+    font-size: 11px; color: #3a3a3c;
+  }
+  .tab svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  .tab:hover { background: rgba(0,0,0,.045); }
+  .tab.active { background: rgba(0,0,0,.09); color: #0a84ff; }
+
+  .body { padding: 16px 22px 22px; }
+  .pane { display: none; }
+  .pane.active { display: block; }
+
+  .sheet {
+    background: #fff;
+    border: .5px solid #dedee3;
+    border-radius: 10px;
+    padding: 18px 24px 20px;
+  }
+
+  /* ---------- 表单行 ---------- */
+  .form { display: grid; grid-template-columns: 92px 1fr; row-gap: 14px; column-gap: 14px; align-items: center; }
+  .form .lbl { text-align: right; font-size: 13px; color: var(--text); }
+  .ctrl { display: flex; align-items: center; gap: 12px; }
+  .slider-wrap { display: flex; align-items: center; gap: 12px; flex: 1; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    flex: 1; height: 4px; border-radius: 2px; outline: none; margin: 0;
+    background: linear-gradient(to right, var(--blue) 0 var(--p, 50%), #d6d6da var(--p, 50%) 100%);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 18px; height: 18px; border-radius: 50%;
+    background: #fff; border: .5px solid rgba(0,0,0,.12);
+    box-shadow: 0 1px 3px rgba(0,0,0,.28);
+    cursor: pointer;
+  }
+  .val { width: 50px; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+
+  .radios { display: flex; gap: 22px; font-size: 13px; }
+  .radios label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .radios input { accent-color: var(--blue); margin: 0; width: 14px; height: 14px; }
+
+  .btn {
+    appearance: none; border: .5px solid #c2c2c8; background: #fff;
+    border-radius: 6px; padding: 4px 14px; font-size: 13px; color: var(--text);
+    box-shadow: 0 1px 1px rgba(0,0,0,.06); cursor: pointer;
+  }
+  .btn:hover { background: #f6f6f8; }
+  .btn:active { background: #ececef; }
+  .form .row-end { display: flex; justify-content: flex-end; }
+
+  /* ---------- 预览 ---------- */
+  .preview-head {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin: 16px 2px 8px;
+  }
+  .preview-head .t { font-size: 12px; font-weight: 600; color: #3a3a3c; }
+  .preview-head .sub { font-size: 11px; color: var(--sub); }
+
+  .screen {
+    position: relative; height: 300px; border-radius: 9px; overflow: hidden;
+    background:
+      radial-gradient(120% 90% at 18% 12%, rgba(255,156,92,.42), transparent 55%),
+      radial-gradient(90% 80% at 85% 88%, rgba(104,120,255,.38), transparent 60%),
+      linear-gradient(140deg, #1c2233 0%, #2a2740 48%, #151a26 100%);
+    box-shadow: inset 0 0 0 .5px rgba(0,0,0,.5);
+  }
+  .menubar {
+    position: absolute; inset: 0 0 auto 0; height: 19px;
+    background: rgba(0,0,0,.28); color: rgba(255,255,255,.86);
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 10px; font-size: 9.5px; letter-spacing: .2px;
+  }
+  .menubar b { font-weight: 600; }
+  .menubar span { display: inline-flex; gap: 10px; align-items: center; }
+
+  /* ---------- HUD（与 App 内几何一致） ---------- */
+  .hud {
+    position: absolute;
+    display: flex; align-items: flex-start;
+    background: rgba(26,26,29,.86);
+    -webkit-backdrop-filter: blur(22px) saturate(1.4);
+    backdrop-filter: blur(22px) saturate(1.4);
+    border: 1px solid rgba(255,255,255,.15);
+    box-shadow: 0 18px 44px rgba(0,0,0,.42);
+    will-change: transform;
+  }
+  .cell {
+    display: flex; flex-direction: column; align-items: center;
+    flex: none;
+  }
+  .cell.hover { background: rgba(255,255,255,.18); }
+  .icon {
+    position: relative; flex: none;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 700;
+  }
+  .icon > .glyph { line-height: 1; }
+  .badge {
+    position: absolute; display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,.78); color: #fff; font-weight: 700;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.16);
+  }
+  .name {
+    color: rgba(255,255,255,.9); text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* 应用图标（示意） */
+  .ic-finder { background: linear-gradient(180deg, #7dd3ff, #1f7bf0); border-radius: 22%; }
+  .ic-chrome {
+    border-radius: 50%;
+    background: conic-gradient(from -30deg, #ea4335 0 33.3%, #fbbc05 0 66.6%, #34a853 0 100%);
+  }
+  .ic-chrome::after { content: ""; position: absolute; inset: 27%; border-radius: 50%; background: #fff; }
+  .ic-chrome::before { content: ""; position: absolute; inset: 37%; border-radius: 50%; background: #4285f4; z-index: 1; }
+  .ic-tick { background: linear-gradient(180deg, #3aa0ff, #1c66e8); border-radius: 22%; }
+  .ic-vsc { background: linear-gradient(180deg, #46a2ff, #1560cc); border-radius: 22%; }
+  .ic-iterm { background: linear-gradient(180deg, #3a3a3c, #1b1b1d); border-radius: 22%; font-family: ui-monospace, Menlo, monospace; }
+  .ic-safari { border-radius: 50%; background: linear-gradient(180deg, #e8f4ff, #bfe0ff); color: #1a73e8; }
+
+  .info {
+    margin-top: 8px; font-size: 11px; color: var(--sub); line-height: 1.5;
+    display: flex; justify-content: space-between; gap: 16px;
+  }
+  .info code { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; background: #f0f0f3; border-radius: 4px; padding: 1px 5px; color: #3a3a3c; }
+
+  /* ---------- 通用页（静态示意） ---------- */
+  .gen-row { display: grid; grid-template-columns: 92px 1fr; row-gap: 14px; column-gap: 14px; align-items: center; }
+  .note { font-size: 11.5px; color: var(--sub); line-height: 1.55; margin: 4px 0 0; grid-column: 2; }
+  .seg { display: inline-flex; border: .5px solid #c2c2c8; border-radius: 6px; overflow: hidden; }
+  .seg button { appearance: none; border: 0; background: #fff; padding: 3px 14px; font-size: 12.5px; cursor: pointer; color: var(--text); }
+  .seg button + button { border-left: .5px solid #c2c2c8; }
+  .seg button.on { background: var(--blue); color: #fff; }
+  .check { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+  .check input { accent-color: var(--blue); width: 14px; height: 14px; margin: 0; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="titlebar">
+    <div class="lights"><span class="r"></span><span class="y"></span><span class="g"></span></div>
+    <div class="win-title">QuickSwitch 偏好设置</div>
+  </div>
+  <div class="tabs">
+    <button class="tab" data-tab="general">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+      通用
+    </button>
+    <button class="tab active" data-tab="appearance">
+      <svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-8.5 8.5H6v-5z"/><path d="M4 20h16"/></svg>
+      外观
+    </button>
+  </div>
+
+  <div class="body">
+    <!-- ============ 通用 ============ -->
+    <section class="pane" id="pane-general">
+      <div class="sheet">
+        <div class="gen-row">
+          <div class="lbl">触发键</div>
+          <div class="ctrl">
+            <span style="font-size:13px">按住</span>
+            <span style="font-size:13px;font-family:ui-monospace,Menlo,monospace;background:#f0f0f3;border-radius:5px;padding:2px 7px">^ Control</span>
+            <div class="seg" id="sideSeg">
+              <button class="on" data-side="left">左侧</button>
+              <button data-side="right">右侧</button>
+            </div>
+          </div>
+          <div class="lbl"></div>
+          <p class="note">左侧 / 右侧 决定角标用哪套键位：左侧 <code>1 2 3 4 5 Q W E R T …</code>，右侧 <code>6 7 8 9 0 Y U I O P …</code>。按住触发键的同时，同一只手就能按到这些键。</p>
+
+          <div class="lbl"></div>
+          <label class="check"><input type="checkbox" checked> 开机自动启动</label>
+
+          <div class="lbl">权限</div>
+          <div class="ctrl">
+            <span style="font-size:12.5px;color:#34c759">按键监听权限：正常</span>
+            <button class="btn">权限自检</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 外观 ============ -->
+    <section class="pane active" id="pane-appearance">
+      <div class="sheet">
+        <div class="form">
+          <div class="lbl">大小</div>
+          <div class="ctrl">
+            <div class="slider-wrap">
+              <input type="range" id="scale" min="0.75" max="1.5" step="0.05" value="1.00">
+              <span class="val" id="scaleVal">1.00×</span>
+            </div>
+          </div>
+
+          <div class="lbl">水平位置</div>
+          <div class="ctrl">
+            <div class="slider-wrap">
+              <input type="range" id="posX" min="0" max="100" step="1" value="50">
+              <span class="val" id="posXVal">50%</span>
+            </div>
+          </div>
+
+          <div class="lbl">垂直位置</div>
+          <div class="ctrl">
+            <div class="slider-wrap">
+              <input type="range" id="posY" min="0" max="100" step="1" value="50">
+              <span class="val" id="posYVal">50%</span>
+            </div>
+          </div>
+
+          <div class="lbl">显示在</div>
+          <div class="ctrl">
+            <div class="radios">
+              <label><input type="radio" name="screen" value="mouse" checked> 鼠标所在屏幕</label>
+              <label><input type="radio" name="screen" value="main"> 主屏幕</label>
+            </div>
+          </div>
+
+          <div></div>
+          <div class="row-end"><button class="btn" id="resetBtn">还原默认</button></div>
+        </div>
+      </div>
+
+      <div class="preview-head">
+        <span class="t">效果预览</span>
+        <span class="sub">拖动滑杆实时更新</span>
+      </div>
+      <div class="screen" id="screen">
+        <div class="menubar">
+          <span><b>QuickSwitch</b><span>访达</span><span>文件</span><span>编辑</span><span>显示</span></span>
+          <span>12月18日 周五 17:42</span>
+        </div>
+        <div class="hud" id="hud"></div>
+      </div>
+      <div class="info">
+        <span id="metrics"></span>
+        <span>位置：0% 贴左/贴下 · 100% 贴右/贴上 · 50% 居中</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+  // 基准几何（缩放 1.00× 时的像素值）
+  const BASE = {
+    icon: 76, cellW: 108, hudPadX: 20, hudPadTop: 8, hudPadBottom: 10,
+    cellPadY: 6, cellPadX: 4, gap: 4, nameLH: 16, nameFont: 12,
+    radius: 20, cellRadius: 14, badge: 22, badgeFont: 11, iconRadius: 16,
+    iconFont: 26
+  };
+
+  // 预览用应用列表（与真实 HUD 排序规则一致：最近使用在前）
+  const APPS = [
+    { name: 'Finder',            badge: '1', cls: 'ic-finder', glyph: '🙂' },
+    { name: 'Google Chrome',     badge: '2', cls: 'ic-chrome', glyph: '' },
+    { name: 'TickTick',          badge: '3', cls: 'ic-tick',   glyph: '✓' },
+    { name: 'Visual Studio Code',badge: '4', cls: 'ic-vsc',    glyph: '‹›' },
+    { name: 'iTerm',             badge: '5', cls: 'ic-iterm',  glyph: '>_' },
+    { name: 'Safari',            badge: 'Q', cls: 'ic-safari', glyph: '🧭' }
+  ];
+  const HOVER_INDEX = 1; // 演示「Google Chrome」的悬停高亮
+
+  const state = { scale: 1.0, posX: 50, posY: 50, screen: 'mouse' };
+
+  const $ = id => document.getElementById(id);
+  const els = {
+    scale: $('scale'), posX: $('posX'), posY: $('posY'),
+    scaleVal: $('scaleVal'), posXVal: $('posXVal'), posYVal: $('posYVal'),
+    hud: $('hud'), metrics: $('metrics'), screen: $('screen')
+  };
+
+  function paintTrack(input) {
+    const p = (input.value - input.min) / (input.max - input.min) * 100;
+    input.style.setProperty('--p', p + '%');
+  }
+
+  function buildHud(s) {
+    const hud = els.hud;
+    hud.innerHTML = '';
+    hud.style.padding = `${BASE.hudPadTop * s}px ${BASE.hudPadX * s}px ${BASE.hudPadBottom * s}px`;
+    hud.style.borderRadius = (BASE.radius * s) + 'px';
+    hud.style.gap = '0px';
+
+    APPS.forEach((app, i) => {
+      const cell = document.createElement('div');
+      cell.className = 'cell' + (i === HOVER_INDEX ? ' hover' : '');
+      cell.style.width = (BASE.cellW * s) + 'px';
+      cell.style.padding = `${BASE.cellPadY * s}px ${BASE.cellPadX * s}px`;
+      cell.style.borderRadius = (BASE.cellRadius * s) + 'px';
+
+      const icon = document.createElement('div');
+      icon.className = 'icon ' + app.cls;
+      icon.style.width = (BASE.icon * s) + 'px';
+      icon.style.height = (BASE.icon * s) + 'px';
+      if (app.cls !== 'ic-chrome' && app.cls !== 'ic-safari') icon.style.borderRadius = (BASE.iconRadius * s) + 'px';
+      if (app.glyph) {
+        const g = document.createElement('span');
+        g.className = 'glyph';
+        g.textContent = app.glyph;
+        g.style.fontSize = (BASE.iconFont * s) + 'px';
+        if (app.cls === 'ic-iterm') g.style.fontSize = (BASE.iconFont * 0.72 * s) + 'px';
+        icon.appendChild(g);
+      }
+
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = app.badge;
+      badge.style.width = badge.style.height = (BASE.badge * s) + 'px';
+      badge.style.fontSize = (BASE.badgeFont * s) + 'px';
+      badge.style.borderRadius = (6 * s) + 'px';
+      badge.style.top = (-6 * s) + 'px';
+      badge.style.left = (-6 * s) + 'px';
+      icon.appendChild(badge);
+      cell.appendChild(icon);
+
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = app.name;
+      name.style.fontSize = (BASE.nameFont * s) + 'px';
+      name.style.lineHeight = (BASE.nameLH * s) + 'px';
+      name.style.marginTop = (BASE.gap * s) + 'px';
+      name.style.maxWidth = (BASE.cellW * s - (BASE.cellPadX * 2 + 12) * s) + 'px';
+      cell.appendChild(name);
+      hud.appendChild(cell);
+
+      // 长名字方案 A：12 → 11 → 10pt 逐级缩小，仍溢出交给 CSS 省略号
+      let fs = BASE.nameFont;
+      while (fs > 10 && name.scrollWidth > name.clientWidth + 0.5) {
+        fs -= 0.5;
+        name.style.fontSize = (fs * s) + 'px';
+      }
+    });
+  }
+
+  function render() {
+    const s = state.scale;
+    const screenW = els.screen.clientWidth;
+    const screenH = els.screen.clientHeight;
+
+    buildHud(s);
+    let hudW = els.hud.offsetWidth;
+    const hudH = els.hud.offsetHeight;
+
+    // 超出屏幕时自动缩小到能放下
+    let fitNote = '';
+    if (hudW > screenW - 16) {
+      const k = (screenW - 16) / hudW;
+      buildHud(s * k);
+      hudW = els.hud.offsetWidth;
+      fitNote = ' · 已按屏幕宽度自动缩小';
+    }
+
+    const left = Math.max(0, Math.min(screenW - hudW, (screenW - hudW) * state.posX / 100));
+    const top = Math.max(19, Math.min(screenH - hudH, (screenH - hudH) * (1 - state.posY / 100)));
+    els.hud.style.left = left + 'px';
+    els.hud.style.top = top + 'px';
+
+    els.scaleVal.textContent = state.scale.toFixed(2) + '×';
+    els.posXVal.textContent = state.posX + '%';
+    els.posYVal.textContent = state.posY + '%';
+    els.metrics.textContent =
+      `大小 ${state.scale.toFixed(2)}×（图标 ${Math.round(BASE.icon * s)}px · 格子 ${Math.round(BASE.cellW * s)}px · 高约 ${Math.round(els.hud.offsetHeight)}px）` +
+      ` · 水平 ${state.posX}% / 垂直 ${state.posY}%${fitNote}`;
+  }
+
+  function bindSlider(input) {
+    paintTrack(input);
+    input.addEventListener('input', () => {
+      paintTrack(input);
+      state.scale = parseFloat(els.scale.value);
+      state.posX = parseInt(els.posX.value, 10);
+      state.posY = parseInt(els.posY.value, 10);
+      render();
+    });
+  }
+  [els.scale, els.posX, els.posY].forEach(bindSlider);
+
+  document.querySelectorAll('input[name=screen]').forEach(r => {
+    r.addEventListener('change', () => { state.screen = r.value; render(); });
+  });
+
+  $('resetBtn').addEventListener('click', () => {
+    els.scale.value = 1.0; els.posX.value = 50; els.posY.value = 50;
+    [els.scale, els.posX, els.posY].forEach(paintTrack);
+    state.scale = 1.0; state.posX = 50; state.posY = 50; state.screen = 'mouse';
+    document.querySelector('input[name=screen][value=mouse]').checked = true;
+    render();
+  });
+
+  // 标签切换
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.pane').forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      $('pane-' + tab.dataset.tab).classList.add('active');
+      if (tab.dataset.tab === 'appearance') render();
+    });
+  });
+
+  // 通用页：左右侧分段
+  document.querySelectorAll('#sideSeg button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('#sideSeg button').forEach(x => x.classList.remove('on'));
+      b.classList.add('on');
+    });
+  });
+
+  render();
+</script>
+</body>
+</html>
