@@ -7,6 +7,16 @@ enum DeckPalette {
         NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: a)
     }
 
+    /// 应用列表彩色图标底（对齐设计稿的彩色色块）
+    static func tile(_ name: String) -> NSColor {
+        let colors = [rgb(0, 122, 255), rgb(40, 180, 76), rgb(255, 149, 0),
+                      rgb(175, 82, 222), rgb(88, 86, 214), rgb(90, 200, 250),
+                      rgb(255, 59, 48), rgb(52, 199, 89)]
+        var h: UInt64 = 5381
+        for s in name.unicodeScalars { h = h &* 33 &+ UInt64(s.value) }
+        return colors[Int(h % UInt64(colors.count))]
+    }
+
     static let canvas        = rgb(232, 233, 237)   // #e8e9ed
     static let winBG         = rgb(245, 245, 247)   // #f5f5f7
     static let titleTop      = rgb(240, 240, 243)   // #f0f0f3
@@ -500,7 +510,7 @@ final class DeckHUDStage: DeckFlippedView {
     var iconSize: CGFloat = 40
     var position: String = "center"
     var modeLabel: String = "自动分配效果（仅显示已打开应用）"
-    var legend: String = ""
+    var legendItems: [(String, NSColor?, NSColor?, Bool)] = []
     var onCellClick: ((DeckStageCell.Item) -> Void)?
     private var cells: [DeckStageCell] = []
 
@@ -519,13 +529,17 @@ final class DeckHUDStage: DeckFlippedView {
         head.frame = NSRect(x: 16, y: 12, width: bounds.width - 190, height: 16)
         addSubview(head)
 
-        let hint = DeckButton()
-        hint.style = .ghost
-        hint.titleText = "点击图标或直接按对应键体验切换"
-        hint.fontSize = 10.5
-        hint.frame = NSRect(x: bounds.width - 220, y: 9, width: 204, height: 22)
-        // 舞台上的提示用浅色
-        hint.isEnabled = false
+        let hint = DeckFlippedView()
+        hint.frame = NSRect(x: bounds.width - 224, y: 9, width: 208, height: 22)
+        let hintText = "点击图标或直接按对应键体验切换" as NSString
+        let hintFont = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+        let hintW = hintText.size(withAttributes: [.font: hintFont]).width + 16
+        hint.drawCallback = {
+            let r = NSRect(x: 208 - hintW, y: 0, width: hintW, height: 20)
+            drawRoundRect(r, radius: 6, fill: DeckPalette.rgb(255, 255, 255, 0.1))
+            hintText.draw(at: NSPoint(x: r.minX + 8, y: 3),
+                          withAttributes: [.font: hintFont, .foregroundColor: NSColor.white])
+        }
         addSubview(hint)
 
         let cellW: CGFloat = 62, cellH: CGFloat = iconSize + 30, gap: CGFloat = 10
@@ -569,11 +583,29 @@ final class DeckHUDStage: DeckFlippedView {
             cells.append(c)
         }
 
-        if !legend.isEmpty {
-            let lg = NSTextField(wrappingLabelWithString: legend)
-            lg.font = .systemFont(ofSize: 11)
-            lg.textColor = DeckPalette.rgb(255, 255, 255, 0.65)
+        if !legendItems.isEmpty {
+            let lg = DeckFlippedView()
             lg.frame = NSRect(x: 16, y: bounds.height - 26, width: bounds.width - 32, height: 22)
+            let font = NSFont.systemFont(ofSize: 11)
+            let color = DeckPalette.rgb(255, 255, 255, 0.65)
+            lg.drawCallback = { [self] in
+                let widths = legendItems.map { 13 + ($0.0 as NSString).size(withAttributes: [.font: font]).width }
+                let total = widths.reduce(0, +) + CGFloat(max(0, legendItems.count - 1)) * 14
+                var x = max(0, (lg.bounds.width - total) / 2)
+                for (i, item) in legendItems.enumerated() {
+                    let dot = NSRect(x: x, y: 7, width: 8, height: 8)
+                    if item.3 {
+                        let p = NSBezierPath(roundedRect: dot, xRadius: 3, yRadius: 3)
+                        p.setLineDash([2, 1.5], count: 2, phase: 0)
+                        item.2?.setStroke(); p.lineWidth = 1; p.stroke()
+                    } else {
+                        drawRoundRect(dot, radius: 3, fill: item.1, stroke: item.2, lineWidth: 1)
+                    }
+                    (item.0 as NSString).draw(at: NSPoint(x: x + 13, y: 4),
+                                              withAttributes: [.font: font, .foregroundColor: color])
+                    x += widths[i] + 14
+                }
+            }
             addSubview(lg)
         }
     }
