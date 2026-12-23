@@ -15,16 +15,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hud.show()
             return
         }
-        if args.contains("--debug-prefs") {
-            PreferencesWindowController.shared.show(tab: 0)
-            return
-        }
-        if args.contains("--debug-appearance") {
-            PreferencesWindowController.shared.show(tab: 2)
-            return
-        }
-        if args.contains("--debug-bindings") {
-            PreferencesWindowController.shared.show(tab: 1)
+        if args.contains("--debug-prefs") || args.contains("--debug-appearance") || args.contains("--debug-bindings") {
+            RunningAppsTracker.shared.start()
+            RunningAppsTracker.shared.refresh()
+            let tab = args.contains("--debug-appearance") ? 2 : (args.contains("--debug-bindings") ? 1 : 0)
+            PreferencesWindowController.shared.show(tab: tab)
             return
         }
         if let i = args.firstIndex(of: "--debug-hud-rows"), i + 1 < args.count,
@@ -526,7 +521,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// 鼠标点击（含无角标应用）
-    private func activate(bundleID: String, via source: String = "click") {
+    func activate(bundleID: String, via source: String = "click") {
         hud.hide()
         guard let target = RunningAppsTracker.shared.displayItems.first(where: { $0.bundleID == bundleID }),
               target.url != nil else {

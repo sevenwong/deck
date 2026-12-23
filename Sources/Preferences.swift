@@ -1,696 +1,973 @@
 import AppKit
 import UniformTypeIdentifiers
 
-final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
-}
+// MARK: - 模式选择卡（.seg-btn）
 
-final class AccentSliderCell: NSSliderCell {
-    override func drawBar(inside rect: NSRect, flipped: Bool) {
-        let trackH: CGFloat = 4
-        let bar = NSRect(x: rect.minX, y: rect.midY - trackH / 2, width: rect.width, height: trackH)
-        NSColor(calibratedWhite: 0, alpha: 0.15).setFill()
-        NSBezierPath(roundedRect: bar, xRadius: trackH / 2, yRadius: trackH / 2).fill()
-        let range = max(maxValue - minValue, 0.0001)
-        let frac = CGFloat(min(max((doubleValue - minValue) / range, 0), 1))
-        let fillW = bar.width * frac
-        guard fillW > 0.5 else { return }
-        let fill = NSRect(x: bar.minX, y: bar.minY, width: fillW, height: trackH)
-        NSColor.controlAccentColor.setFill()
-        NSBezierPath(roundedRect: fill, xRadius: trackH / 2, yRadius: trackH / 2).fill()
+private final class ModeChoiceView: DeckFlippedView {
+    var active: Bool = false
+    var title: String = ""
+    var badge: String? = nil
+    var sub: String = ""
+    var symbol: String = ""
+    var onClick: (() -> Void)?
+    private var hover = false
+    private var tracking: NSTrackingArea?
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil)
+        addTrackingArea(t); tracking = t
+    }
+    override func mouseEntered(with event: NSEvent) { hover = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hover = false; needsDisplay = true }
+    override func mouseUp(with event: NSEvent) { onClick?() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let r = bounds.insetBy(dx: 0.25, dy: 0.25)
+        if active {
+            let sh = NSShadow()
+            sh.shadowColor = DeckPalette.rgb(0, 0, 0, 0.09)
+            sh.shadowBlurRadius = 4
+            sh.shadowOffset = NSSize(width: 0, height: -1)
+            NSGraphicsContext.saveGraphicsState(); sh.set()
+            drawRoundRect(r, radius: 8, fill: .white,
+                          stroke: DeckPalette.rgb(0, 0, 0, 0.05), lineWidth: 0.5)
+            NSGraphicsContext.restoreGraphicsState()
+        } else if hover {
+            drawRoundRect(r, radius: 8, fill: DeckPalette.rgb(0, 0, 0, 0.03))
+        }
+
+        let iconBox = NSRect(x: 12, y: 12, width: 30, height: 30)
+        drawRoundRect(iconBox, radius: 8,
+                      fill: active ? DeckPalette.blueSoft : DeckPalette.rgb(0, 0, 0, 0.05))
+        drawCentered(symbol, in: iconBox, font: .systemFont(ofSize: 15, weight: .semibold),
+                     color: active ? DeckPalette.blue : DeckPalette.rgb(99, 99, 102))
+
+        let textX: CGFloat = 52
+        let titleFont = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
+        let titleAttrs: [NSAttributedString.Key: Any] = [.font: titleFont, .foregroundColor: DeckPalette.text]
+        let tw = (title as NSString).size(withAttributes: titleAttrs).width
+        (title as NSString).draw(at: NSPoint(x: textX, y: 10), withAttributes: titleAttrs)
+
+        if let badge = badge {
+            let bw = badge.size(withAttributes: [.font: NSFont.boldSystemFont(ofSize: 9.5)]).width + 12
+            let br = NSRect(x: textX + tw + 6, y: 11, width: bw, height: 15)
+            drawRoundRect(br, radius: 7.5, fill: DeckPalette.blueSoft)
+            drawCentered(badge, in: br, font: .boldSystemFont(ofSize: 9.5), color: DeckPalette.blue)
+        }
+
+        let subField = NSTextField(wrappingLabelWithString: sub)
+        subField.font = .systemFont(ofSize: 11)
+        subField.textColor = DeckPalette.sub
+        subField.frame = NSRect(x: textX, y: 30, width: bounds.width - textX - 12, height: 30)
+        // 直接绘制，避免反复创建子视图
+        let para = NSMutableParagraphStyle()
+        para.lineBreakMode = .byWordWrapping
+        (sub as NSString).draw(in: NSRect(x: textX, y: 29, width: bounds.width - textX - 12, height: 30),
+                               withAttributes: [.font: NSFont.systemFont(ofSize: 11),
+                                                .foregroundColor: DeckPalette.sub,
+                                                .paragraphStyle: para])
     }
 }
 
-/// 键盘预览：普通模式高亮可用键，高级模式显示占用（固定/自动/空闲）
-final class KeyboardStripView: NSView {
-    enum Style { case pool, occupancy }
-    var style: Style = .pool
-    var enabledSlots: Set<Int> = []
-    var pinnedSlots: Set<Int> = []
-    var autoSlots: Set<Int> = []
+// MARK: - 触发键卡（.trig-card）
 
-    private let keyW: CGFloat = 30
-    private let keyH: CGFloat = 30
-    private let gap: CGFloat = 5
+private final class TriggerChoiceView: DeckFlippedView {
+    var active: Bool = false
+    var symbol: String = ""
+    var title: String = ""
+    var sub: String = ""
+    var onClick: (() -> Void)?
+    private var hover = false
+    private var tracking: NSTrackingArea?
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil)
+        addTrackingArea(t); tracking = t
+    }
+    override func mouseEntered(with event: NSEvent) { hover = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hover = false; needsDisplay = true }
+    override func mouseUp(with event: NSEvent) { onClick?() }
 
     override func draw(_ dirtyRect: NSRect) {
-        let totalW = CGFloat(10) * keyW + CGFloat(9) * gap
-        let startX = (bounds.width - totalW) / 2
-        for (rowIndex, range) in KeyTable.rows.enumerated() {
-            let y = bounds.height - CGFloat(rowIndex + 1) * (keyH + 6)
-            for i in range.0..<range.1 {
-                let def = KeyTable.all[i]
-                let col = i - (rowIndex == 0 ? 0 : (rowIndex == 1 ? 10 : (rowIndex == 2 ? 20 : 29)))
-                let x = startX + CGFloat(col) * (keyW + gap)
-                let rect = NSRect(x: x, y: y, width: keyW, height: keyH)
+        let r = bounds.insetBy(dx: 0.25, dy: 0.25)
+        let fill: NSColor = active ? DeckPalette.blueSoft
+            : (hover ? DeckPalette.rgb(242, 242, 247) : DeckPalette.trigIdle)
+        let stroke: NSColor = active ? DeckPalette.blue
+            : (hover ? DeckPalette.rgb(0, 0, 0, 0.18) : DeckPalette.rgb(0, 0, 0, 0.10))
+        drawRoundRect(r, radius: 10, fill: fill, stroke: stroke, lineWidth: active ? 1 : 0.5)
 
-                var fill = NSColor(calibratedWhite: 0.92, alpha: 1)
-                var text = NSColor(calibratedWhite: 0.66, alpha: 1)
-                if style == .pool {
-                    if enabledSlots.contains(i) {
-                        fill = def.isDigit
-                            ? NSColor(calibratedRed: 0.20, green: 0.78, blue: 0.35, alpha: 1)
-                            : NSColor(calibratedRed: 0.00, green: 0.51, blue: 1.0, alpha: 1)
-                        text = .white
-                    }
-                } else {
-                    if pinnedSlots.contains(i) {
-                        fill = NSColor(calibratedWhite: 0.13, alpha: 1)
-                        text = .white
-                    } else if autoSlots.contains(i) {
-                        fill = NSColor(calibratedRed: 0.85, green: 0.92, blue: 1.0, alpha: 1)
-                        text = NSColor(calibratedRed: 0.0, green: 0.45, blue: 0.95, alpha: 1)
-                    }
-                }
-                fill.setFill()
-                NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).fill()
-                NSColor(calibratedWhite: 0, alpha: 0.10).setStroke()
-                NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6).stroke()
+        let sym = NSRect(x: (bounds.width - 36) / 2, y: 12, width: 36, height: 32)
+        drawRoundRect(sym, radius: 7,
+                      fill: active ? DeckPalette.blue : .white,
+                      stroke: active ? .clear : DeckPalette.rgb(0, 0, 0, 0.12))
+        if active {
+            drawRoundRect(sym.insetBy(dx: 0, dy: 24), radius: 2, fill: DeckPalette.rgb(0, 0, 0, 0.06))
+        }
+        drawCentered(symbol, in: sym, font: .systemFont(ofSize: 16, weight: .medium),
+                     color: active ? .white : DeckPalette.text)
+        drawCentered(title, in: NSRect(x: 0, y: 48, width: bounds.width, height: 17),
+                     font: .systemFont(ofSize: 12, weight: .semibold), color: DeckPalette.text)
+        drawCentered(sub, in: NSRect(x: 0, y: 66, width: bounds.width, height: 15),
+                     font: .systemFont(ofSize: 10), color: DeckPalette.sub)
+    }
+}
 
-                let attrs: [NSAttributedString.Key: Any] = [
-                    .font: NSFont.boldSystemFont(ofSize: 12),
-                    .foregroundColor: text
-                ]
-                let s = def.label as NSString
-                let sz = s.size(withAttributes: attrs)
-                s.draw(at: NSPoint(x: rect.midX - sz.width / 2, y: rect.midY - sz.height / 2),
-                       withAttributes: attrs)
+// MARK: - 绑定列表行（.app-row）
+
+private final class BindingRowView: DeckFlippedView {
+    struct Row {
+        let bundleID: String
+        let name: String
+        let icon: NSImage?
+        let key: String
+        let tag: String         // "固定" | "临时" | "已满"
+        let running: Bool
+        let pinned: Bool
+        let recording: Bool
+    }
+    var row: Row
+    var onRebind: (() -> Void)?
+    var onUnpin: (() -> Void)?
+    var onPinCurrent: (() -> Void)?
+    var onBeginPin: (() -> Void)?
+    var onCancelRecord: (() -> Void)?
+
+    private var buttons: [DeckButton] = []
+    private var hover = false
+    private var tracking: NSTrackingArea?
+
+    init(row: Row, width: CGFloat) {
+        self.row = row
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 48))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let t = tracking { removeTrackingArea(t) }
+        let t = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow], owner: self, userInfo: nil)
+        addTrackingArea(t); tracking = t
+    }
+    override func mouseEntered(with event: NSEvent) { hover = true; needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { hover = false; needsDisplay = true }
+
+    func rebuild() {
+        subviews.forEach { $0.removeFromSuperview() }
+        buttons.removeAll()
+        let w = bounds.width
+        let rowRect = NSRect(x: 0, y: 0, width: w, height: 48)
+        let bg = DeckFlippedView(); bg.frame = rowRect
+        bg.drawCallback = { [weak self] in
+            guard let self = self else { return }
+            if self.row.recording {
+                drawRoundRect(rowRect, radius: 7, fill: DeckPalette.rgb(255, 248, 247),
+                              stroke: DeckPalette.rgb(255, 59, 48, 0.28), lineWidth: 1)
+            } else if self.hover {
+                drawRoundRect(rowRect, radius: 7, fill: DeckPalette.kbdBox)
             }
+            DeckPalette.divider.setStroke()
+            let line = NSBezierPath()
+            line.lineWidth = 0.5
+            line.move(to: NSPoint(x: 6, y: rowRect.maxY - 0.25))
+            line.line(to: NSPoint(x: w - 6, y: rowRect.maxY - 0.25))
+            line.stroke()
+        }
+        addSubview(bg)
+
+        // 角标
+        let badgeRect = NSRect(x: 6, y: 9, width: 32, height: 30)
+        let badge = DeckClickableView(); badge.frame = badgeRect
+        badge.drawCallback = { [weak self] in
+            guard let self = self else { return }
+            var fill = DeckPalette.fill
+            var stroke: NSColor? = DeckPalette.rgb(0, 0, 0, 0.16)
+            var text = DeckPalette.muted
+            var textSize: CGFloat = 10
+            if self.row.recording {
+                fill = DeckPalette.red; stroke = DeckPalette.red; text = .white
+            } else if self.row.tag == "固定" {
+                fill = DeckPalette.text; stroke = nil; text = .white; textSize = 12.5
+            } else if self.row.tag == "临时" {
+                fill = DeckPalette.blueSoft; stroke = DeckPalette.blueBorder; text = DeckPalette.blue; textSize = 12.5
+            }
+            if self.row.tag == "固定" || self.row.tag == "临时" || self.row.recording {
+                drawRoundRect(badgeRect, radius: 7, fill: fill, stroke: stroke, lineWidth: 0.5)
+            } else {
+                // 虚线边框
+                let p = NSBezierPath(roundedRect: badgeRect, xRadius: 7, yRadius: 7)
+                p.setLineDash([2, 2], count: 2, phase: 0)
+                fill.setFill(); p.fill()
+                DeckPalette.rgb(0, 0, 0, 0.16).setStroke(); p.lineWidth = 0.5; p.stroke()
+            }
+            let t = self.row.recording ? "按键" : (self.row.key.isEmpty ? "无" : self.row.key)
+            drawCentered(t, in: badgeRect, font: .boldSystemFont(ofSize: textSize), color: text)
+        }
+        badge.resetCursorRects()
+        if row.pinned { badge.onClick = { [weak self] in self?.onRebind?() } }
+        addSubview(badge)
+
+        // 图标
+        let icRect = NSRect(x: 44, y: 9, width: 30, height: 30)
+        let ic = DeckFlippedView(); ic.frame = icRect
+        ic.drawCallback = { [weak self] in
+            guard let self = self else { return }
+            if !self.row.running { NSGraphicsContext.current?.cgContext.setAlpha(0.52) }
+            drawRoundRect(icRect, radius: 7, fill: DeckPalette.rgb(70, 76, 92),
+                          stroke: DeckPalette.rgb(255, 255, 255, 0.25), lineWidth: 0.5)
+            if let img = self.row.icon {
+                let side: CGFloat = 17
+                img.draw(in: NSRect(x: icRect.midX - side / 2, y: icRect.midY - side / 2, width: side, height: side))
+            } else {
+                drawCentered(String(self.row.name.prefix(1)), in: icRect,
+                             font: .boldSystemFont(ofSize: 13), color: .white)
+            }
+        }
+        addSubview(ic)
+
+        // 名称与状态
+        let infoX: CGFloat = 82
+        let name = NSTextField(labelWithString: row.name)
+        name.font = .systemFont(ofSize: 12.5, weight: .medium)
+        name.textColor = DeckPalette.text
+        name.lineBreakMode = .byTruncatingTail
+        name.frame = NSRect(x: infoX, y: 8, width: w - infoX - 210, height: 17)
+        if !row.running { name.alphaValue = 0.52 }
+        addSubview(name)
+
+        let stateText = row.running
+            ? (row.pinned ? "运行中" : (row.key.isEmpty ? "运行中 · 暂无空键" : "运行中 · 临时占用 \(row.key)"))
+            : "未打开（按键可直接启动）"
+        let state = NSTextField(labelWithString: stateText)
+        state.font = .systemFont(ofSize: 10.5)
+        state.textColor = DeckPalette.muted
+        state.frame = NSRect(x: infoX, y: 27, width: w - infoX - 210, height: 14)
+        if !row.running { state.alphaValue = 0.52 }
+        addSubview(state)
+
+        let dot = DeckFlippedView()
+        dot.frame = NSRect(x: infoX, y: 32, width: 5, height: 5)
+        dot.drawCallback = {
+            NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: 5, height: 5)).fill()
+        }
+        // 用颜色块替代
+        state.frame = NSRect(x: infoX + 10, y: 27, width: w - infoX - 220, height: 14)
+        let runDot = DeckFlippedView(); runDot.frame = NSRect(x: infoX, y: 32, width: 5, height: 5)
+        runDot.drawCallback = { [weak self] in
+            (self?.row.running == true ? DeckPalette.green : DeckPalette.rgb(184, 184, 190)).setFill()
+            NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: 5, height: 5)).fill()
+        }
+        addSubview(runDot)
+
+        // 类型标签
+        let tagText = row.tag == "临时" ? "临时" : (row.tag == "已满" ? "已满" : "固定")
+        let tagW: CGFloat = tagText == "固定" ? 36 : (tagText == "临时" ? 36 : 36)
+        let tagRect = NSRect(x: w - 198, y: 15, width: tagW, height: 18)
+        let tag = DeckFlippedView(); tag.frame = tagRect
+        tag.drawCallback = {
+            let bg: NSColor = tagText == "固定" ? DeckPalette.text
+                : (tagText == "临时" ? DeckPalette.tagAutoBG : DeckPalette.amberSoft)
+            let fg: NSColor = tagText == "固定" ? .white
+                : (tagText == "临时" ? DeckPalette.tagAutoText : DeckPalette.amber)
+            drawRoundRect(tagRect, radius: 9, fill: bg)
+            drawCentered(tagText, in: tagRect, font: .boldSystemFont(ofSize: 10), color: fg)
+        }
+        addSubview(tag)
+
+        // 操作按钮（右对齐）
+        func addBtn(_ title: String, _ style: DeckButton.Style, _ width: CGFloat,
+                    _ x: CGFloat, _ action: (() -> Void)?) -> CGFloat {
+            let b = DeckButton()
+            b.style = style; b.titleText = title
+            b.frame = NSRect(x: x - width, y: 11, width: width, height: 26)
+            b.onClick = action
+            addSubview(b); buttons.append(b)
+            return x - width - 5
+        }
+        var right: CGFloat = w - 6
+        if row.recording {
+            if !row.key.isEmpty {
+                right = addBtn("保留 \(row.key)", .keepTemp, 64, right, onPinCurrent)
+            }
+            right = addBtn("按新键…", .recording, 76, right, onCancelRecord)
+        } else if row.pinned {
+            right = addBtn("解除", .ghost, 44, right, onUnpin)
+            right = addBtn("改键", .normal, 50, right, onRebind)
+        } else {
+            right = addBtn("固定为专属键", .pinAction, 96, right, onBeginPin)
         }
     }
 }
 
+// MARK: - 偏好设置窗口控制器
+
 final class PreferencesWindowController: NSWindowController {
     static let shared = PreferencesWindowController()
 
-    private let tabView = NSTabView()
+    private let topBar = DeckTopBar()
+    private let scroller = NSScrollView()
+    private let generalPane = DeckFlippedView()
+    private let keysPane = DeckFlippedView()
+    private let lookPane = DeckFlippedView()
+    private var currentTab = 0
 
-    // 通用页
-    private var triggerButtons: [NSButton] = []
-    private let loginCheckbox = NSButton(checkboxWithTitle: "登录时自动启动", target: nil, action: nil)
+    // 通用页控件
+    private let loginSwitch = DeckSwitch()
+    private let showClosedSwitch = DeckSwitch()
     private let delaySlider = NSSlider()
     private let delayValue = NSTextField(labelWithString: "")
-    private let showClosedCheckbox = NSButton(checkboxWithTitle: "高级模式下显示未打开的已固定应用",
-                                               target: nil, action: nil)
-    private let permissionLabel = NSTextField(labelWithString: "")
-    private let checkButton = NSButton(title: "权限自检", target: nil, action: nil)
 
-    // 键位页
-    private let modeControl = NSSegmentedControl()
-    private var charButtons: [NSButton] = []
-    private var layoutButtons: [NSButton] = []
-    private var filterButtons: [NSButton] = []
-    private let basicCard = NSView()
-    private let advancedCard = NSView()
-    private let basicKeyboard = KeyboardStripView()
-    private let advancedKeyboard = KeyboardStripView()
+    // 键位页控件
+    private let modeButtons: [ModeChoiceView] = [ModeChoiceView(), ModeChoiceView()]
+    private var charButtons: [DeckButton] = []
+    private var layoutButtons: [DeckButton] = []
+    private var filterButtons: [DeckButton] = []
+    private let basicKeyboard = DeckKeyboardStrip()
+    private let advancedKeyboard = DeckKeyboardStrip()
     private let basicCountLabel = NSTextField(labelWithString: "")
     private let capacityLabel = NSTextField(labelWithString: "")
-    private let conflictBar = NSView()
+    private let conflictBar = DeckFlippedView()
     private let conflictLabel = NSTextField(wrappingLabelWithString: "")
     private let bindingScroll = NSScrollView()
-    private let bindingContainer = FlippedView()
+    private let bindingContainer = DeckFlippedView()
     private var boundRows: [BoundApp] = []
     private var capturingBundleID: String?
     private var captureMonitor: Any?
     private var filter: String = "all"
-    private var hudPreview = HUDView()
-    private var hudPreviewWidth: NSLayoutConstraint!
-    private var hudPreviewHeight: NSLayoutConstraint!
+    private var keysStage = DeckHUDStage()
+    private var lookStage = DeckHUDStage()
 
-    // 外观页
+    // 外观页控件
     private let iconSizeSlider = NSSlider()
     private let iconSizeValue = NSTextField(labelWithString: "")
-    private let positionPopup = NSPopUpButton()
-    private let screenPopup = NSPopUpButton()
-    private let preview = AppearancePreview()
+    private let positionPopup = DeckPopUpButton()
+    private let screenPopup = DeckPopUpButton()
+
+    private let contentWidth: CGFloat = 740
 
     private init() {
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 660),
-                           styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 720),
+                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                           backing: .buffered, defer: false)
         win.title = "Deck 偏好设置"
+        win.titleVisibility = .hidden
+        win.titlebarAppearsTransparent = true
+        win.backgroundColor = DeckPalette.winBG
+        win.minSize = NSSize(width: 700, height: 560)
         win.isReleasedWhenClosed = false
+        for b in [.closeButton, .miniaturizeButton, .zoomButton] as [NSWindow.ButtonType] {
+            win.standardWindowButton(b)?.isHidden = true
+        }
         super.init(window: win)
+        win.contentView?.wantsLayer = true
+        win.contentView?.layer?.cornerRadius = 14
+        win.contentView?.layer?.masksToBounds = true
 
-        tabView.tabViewType = .topTabsBezelBorder
-        tabView.translatesAutoresizingMaskIntoConstraints = false
+        topBar.onTabSelected = { [weak self] i in self?.switchTab(i) }
+        topBar.onWindowAction = { [weak self] action in
+            guard let w = self?.window else { return }
+            switch action {
+            case "close": w.close()
+            case "minimize": w.miniaturize(nil)
+            case "zoom": w.zoom(nil)
+            default: break
+            }
+        }
+        scroller.drawsBackground = false
+        scroller.hasVerticalScroller = true
+        scroller.autohidesScrollers = true
+        scroller.borderType = .noBorder
 
-        let g = NSTabViewItem(identifier: "general"); g.label = "通用"; g.view = buildGeneralPane()
-        let k = NSTabViewItem(identifier: "keys"); k.label = "键位"; k.view = buildKeysPane()
-        let a = NSTabViewItem(identifier: "appearance"); a.label = "外观"; a.view = buildAppearancePane()
-        tabView.addTabViewItem(g); tabView.addTabViewItem(k); tabView.addTabViewItem(a)
+        setupGeneralControls()
+        setupKeysControls()
+        setupLookControls()
 
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 700, height: 660))
-        container.addSubview(tabView)
-        NSLayoutConstraint.activate([
-            tabView.topAnchor.constraint(equalTo: container.topAnchor, constant: 10),
-            tabView.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 10),
-            tabView.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -10),
-            tabView.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -10)
-        ])
-        win.contentView = container
-        refresh()
+        let root = DeckFlippedView()
+        root.frame = NSRect(x: 0, y: 0, width: 780, height: 720)
+        root.autoresizingMask = [.width, .height]
+        root.wantsLayer = true
+        root.layer?.backgroundColor = DeckPalette.winBG.cgColor
+        topBar.frame = NSRect(x: 0, y: 0, width: 780, height: 52)
+        topBar.autoresizingMask = [.width]
+        root.addSubview(topBar)
+        scroller.frame = NSRect(x: 0, y: 52, width: 780, height: 668)
+        scroller.autoresizingMask = [.width, .height]
+        root.addSubview(scroller)
+        win.contentView = root
 
+        switchTab(0)
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
             object: win, queue: .main) { [weak self] _ in self?.stopCapture() }
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
-    // MARK: - 通用页
+    // MARK: - 控件初始化
 
-    private func buildGeneralPane() -> NSView {
-        let pane = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 580))
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 14
-        stack.edgeInsets = NSEdgeInsets(top: 18, left: 22, bottom: 16, right: 22)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        pane.addSubview(stack)
-
-        stack.addArrangedSubview(sectionTitle("全局触发键", "左右两侧同名键均可触发，所有键位模式共用。"))
-
-        let grid = NSStackView()
-        grid.orientation = .horizontal
-        grid.spacing = 8
-        grid.translatesAutoresizingMaskIntoConstraints = false
-        grid.widthAnchor.constraint(equalToConstant: 610).isActive = true
-        for (i, key) in TriggerKey.allCases.enumerated() {
-            let b = NSButton(title: "\(key.symbol)  \(key.rawValue.capitalized)",
-                             target: self, action: #selector(triggerClicked(_:)))
-            b.bezelStyle = .rounded
-            b.tag = i
-            b.widthAnchor.constraint(equalToConstant: 140).isActive = true
-            triggerButtons.append(b)
-            grid.addArrangedSubview(b)
-        }
-        stack.addArrangedSubview(grid)
-
-        stack.addArrangedSubview(sectionTitle("行为与启动", nil))
-        loginCheckbox.target = self; loginCheckbox.action = #selector(loginToggled)
-        stack.addArrangedSubview(loginCheckbox)
-
-        delaySlider.cell = AccentSliderCell()
+    private func setupGeneralControls() {
+        loginSwitch.frame = NSRect(x: 0, y: 0, width: 36, height: 21)
+        loginSwitch.target = self; loginSwitch.action = #selector(loginToggled)
+        showClosedSwitch.frame = NSRect(x: 0, y: 0, width: 36, height: 21)
+        showClosedSwitch.target = self; showClosedSwitch.action = #selector(showClosedToggled)
+        delaySlider.cell = DeckSliderCell()
         delaySlider.minValue = 0; delaySlider.maxValue = 400
         delaySlider.isContinuous = true
         delaySlider.target = self; delaySlider.action = #selector(delayChanged)
-        delaySlider.translatesAutoresizingMaskIntoConstraints = false
-        delaySlider.widthAnchor.constraint(equalToConstant: 260).isActive = true
-        configureValueLabel(delayValue)
-        let delayRow = NSStackView(views: [label("按住触发键后延迟显示面板："), delaySlider, delayValue])
-        delayRow.orientation = .horizontal
-        delayRow.alignment = .centerY
-        delayRow.spacing = 8
-        stack.addArrangedSubview(delayRow)
-
-        showClosedCheckbox.target = self; showClosedCheckbox.action = #selector(showClosedToggled)
-        stack.addArrangedSubview(showClosedCheckbox)
-
-        let sep = NSBox(); sep.boxType = .separator
-        sep.translatesAutoresizingMaskIntoConstraints = false
-        sep.widthAnchor.constraint(equalToConstant: 610).isActive = true
-        stack.addArrangedSubview(sep)
-
-        permissionLabel.font = .systemFont(ofSize: 12)
-        permissionLabel.textColor = .secondaryLabelColor
-        checkButton.target = self; checkButton.action = #selector(runSelfCheck)
-        let permRow = NSStackView(views: [permissionLabel, checkButton])
-        permRow.orientation = .horizontal
-        permRow.spacing = 10
-        stack.addArrangedSubview(permRow)
-
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: pane.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: pane.trailingAnchor)
-        ])
-        return pane
+        delaySlider.frame = NSRect(x: 0, y: 0, width: 150, height: 20)
+        delayValue.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .regular)
+        delayValue.textColor = DeckPalette.sub
+        delayValue.alignment = .right
+        delayValue.frame = NSRect(x: 0, y: 0, width: 46, height: 20)
     }
 
-    // MARK: - 键位页
+    private func setupKeysControls() {
+        modeButtons[0].symbol = "≡"; modeButtons[0].title = "自动分配"
+        modeButtons[0].badge = "省心"; modeButtons[0].sub = "按字符与键盘区域自动分配，随打开顺序占键"
+        modeButtons[0].onClick = { [weak self] in self?.setMode(.basic) }
+        modeButtons[1].symbol = "⚿"; modeButtons[1].title = "自定义绑定"
+        modeButtons[1].badge = nil; modeButtons[1].sub = "为常用应用固定专属快捷键，退出后仍保留"
+        modeButtons[1].onClick = { [weak self] in self?.setMode(.advanced) }
 
-    private func buildKeysPane() -> NSView {
-        let pane = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 580))
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 12
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 22, bottom: 14, right: 22)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        pane.addSubview(stack)
-
-        modeControl.segmentCount = 2
-        modeControl.setLabel("自动分配", forSegment: 0)
-        modeControl.setLabel("自定义绑定", forSegment: 1)
-        modeControl.trackingMode = .selectOne
-        modeControl.target = self; modeControl.action = #selector(modeChanged)
-        modeControl.translatesAutoresizingMaskIntoConstraints = false
-        modeControl.widthAnchor.constraint(equalToConstant: 300).isActive = true
-        stack.addArrangedSubview(modeControl)
-
-        // 普通模式卡片
-        basicCard.translatesAutoresizingMaskIntoConstraints = false
-        basicCard.widthAnchor.constraint(equalToConstant: 610).isActive = true
-        basicCard.heightAnchor.constraint(equalToConstant: 410).isActive = true
-        buildBasicCard()
-        stack.addArrangedSubview(basicCard)
-
-        // 高级模式卡片
-        advancedCard.translatesAutoresizingMaskIntoConstraints = false
-        advancedCard.widthAnchor.constraint(equalToConstant: 610).isActive = true
-        advancedCard.heightAnchor.constraint(equalToConstant: 410).isActive = true
-        buildAdvancedCard()
-        stack.addArrangedSubview(advancedCard)
-
-        // 面板实时预览
-        let previewBox = NSView()
-        previewBox.wantsLayer = true
-        previewBox.layer?.backgroundColor = NSColor(calibratedWhite: 0.12, alpha: 1).cgColor
-        previewBox.layer?.cornerRadius = 10
-        previewBox.translatesAutoresizingMaskIntoConstraints = false
-        previewBox.widthAnchor.constraint(equalToConstant: 610).isActive = true
-        previewBox.heightAnchor.constraint(equalToConstant: 96).isActive = true
-        hudPreview.translatesAutoresizingMaskIntoConstraints = false
-        previewBox.addSubview(hudPreview)
-        hudPreviewWidth = hudPreview.widthAnchor.constraint(equalToConstant: 300)
-        hudPreviewHeight = hudPreview.heightAnchor.constraint(equalToConstant: 60)
-        NSLayoutConstraint.activate([
-            hudPreview.centerXAnchor.constraint(equalTo: previewBox.centerXAnchor),
-            hudPreview.centerYAnchor.constraint(equalTo: previewBox.centerYAnchor),
-            hudPreviewWidth, hudPreviewHeight
-        ])
-        stack.addArrangedSubview(previewBox)
-
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: pane.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: pane.trailingAnchor)
-        ])
-        return pane
-    }
-
-    private func buildBasicCard() {
-        let title = label("按字符范围与键盘区域决定可用键，应用按打开顺序占键，退出即释放。")
-        title.font = .systemFont(ofSize: 11.5)
-        title.textColor = .secondaryLabelColor
-        title.preferredMaxLayoutWidth = 580
-        basicCard.addSubview(title)
-        title.frame = NSRect(x: 0, y: 380, width: 590, height: 18)
-
-        let charTitle = label("字符范围"); charTitle.font = .systemFont(ofSize: 11, weight: .semibold)
-        charTitle.frame = NSRect(x: 0, y: 350, width: 100, height: 18)
-        basicCard.addSubview(charTitle)
         for (i, m) in CharMode.allCases.enumerated() {
-            let b = NSButton(title: m.label, target: self, action: #selector(charClicked(_:)))
-            b.bezelStyle = .rounded; b.tag = i
-            b.frame = NSRect(x: CGFloat(i) * 170, y: 322, width: 160, height: 26)
-            charButtons.append(b); basicCard.addSubview(b)
+            let b = DeckButton(); b.style = .pill(active: false)
+            b.titleText = m.label; b.fontSize = 12; b.tag = i
+            b.onClick = { [weak self] in self?.charClicked(i) }
+            charButtons.append(b)
         }
-
-        let layoutTitle = label("键盘区域"); layoutTitle.font = .systemFont(ofSize: 11, weight: .semibold)
-        layoutTitle.frame = NSRect(x: 0, y: 292, width: 100, height: 18)
-        basicCard.addSubview(layoutTitle)
         for (i, m) in KeyLayout.allCases.enumerated() {
-            let b = NSButton(title: m.label, target: self, action: #selector(layoutClicked(_:)))
-            b.bezelStyle = .rounded; b.tag = i
-            b.frame = NSRect(x: CGFloat(i) * 190, y: 264, width: 180, height: 26)
-            layoutButtons.append(b); basicCard.addSubview(b)
+            let b = DeckButton(); b.style = .pill(active: false)
+            b.titleText = m.label; b.fontSize = 12; b.tag = i
+            b.onClick = { [weak self] in self?.layoutClicked(i) }
+            layoutButtons.append(b)
+        }
+        for (i, t) in ["全部", "已固定", "自动"].enumerated() {
+            let b = DeckButton(); b.style = .fpill(active: false)
+            b.titleText = t; b.fontSize = 11.5
+            b.onClick = { [weak self] in self?.filterClicked(["all", "pinned", "auto"][i]) }
+            filterButtons.append(b)
         }
 
-        basicKeyboard.frame = NSRect(x: 0, y: 60, width: 380, height: 160)
-        basicCard.addSubview(basicKeyboard)
-        basicCountLabel.font = .systemFont(ofSize: 11.5)
-        basicCountLabel.textColor = .secondaryLabelColor
-        basicCountLabel.frame = NSRect(x: 400, y: 150, width: 200, height: 40)
-        basicCard.addSubview(basicCountLabel)
-    }
-
-    private func buildAdvancedCard() {
-        // 冲突条
-        conflictBar.wantsLayer = true
-        conflictBar.layer?.backgroundColor = NSColor(calibratedRed: 1, green: 0.96, blue: 0.86, alpha: 1).cgColor
-        conflictBar.layer?.cornerRadius = 8
-        conflictBar.frame = NSRect(x: 0, y: 380, width: 610, height: 46)
-        conflictBar.isHidden = true
-        conflictLabel.font = .systemFont(ofSize: 11.5)
-        conflictLabel.frame = NSRect(x: 10, y: 6, width: 400, height: 34)
-        conflictBar.addSubview(conflictLabel)
-        let swap = NSButton(title: "互换", target: self, action: #selector(conflictSwap))
-        swap.bezelStyle = .rounded; swap.frame = NSRect(x: 416, y: 10, width: 58, height: 26)
-        let replace = NSButton(title: "覆盖", target: self, action: #selector(conflictReplace))
-        replace.bezelStyle = .rounded; replace.frame = NSRect(x: 478, y: 10, width: 58, height: 26)
-        let cancel = NSButton(title: "取消", target: self, action: #selector(conflictCancel))
-        cancel.bezelStyle = .rounded; cancel.frame = NSRect(x: 540, y: 10, width: 58, height: 26)
-        conflictBar.addSubview(swap); conflictBar.addSubview(replace); conflictBar.addSubview(cancel)
-        advancedCard.addSubview(conflictBar)
-
-        for i in 0..<3 {
-            let b = NSButton(title: ["全部", "已固定", "自动"][i], target: self, action: #selector(filterClicked(_:)))
-            b.bezelStyle = .rounded; b.tag = i
-            b.frame = NSRect(x: CGFloat(i) * 92, y: 350, width: 86, height: 24)
-            filterButtons.append(b); advancedCard.addSubview(b)
-        }
-
-        capacityLabel.font = .systemFont(ofSize: 11.5)
-        capacityLabel.textColor = .secondaryLabelColor
-        capacityLabel.frame = NSRect(x: 290, y: 352, width: 180, height: 20)
-        advancedCard.addSubview(capacityLabel)
-
-        let add = NSButton(title: "+ 固定应用", target: self, action: #selector(addAppClicked))
-        add.bezelStyle = .rounded
-        add.frame = NSRect(x: 490, y: 348, width: 110, height: 26)
-        advancedCard.addSubview(add)
-
-        bindingScroll.hasVerticalScroller = true
         bindingScroll.drawsBackground = false
-        bindingScroll.borderType = .bezelBorder
-        bindingScroll.frame = NSRect(x: 0, y: 130, width: 610, height: 210)
-        bindingContainer.frame = NSRect(x: 0, y: 0, width: 590, height: 0)
+        bindingScroll.hasVerticalScroller = true
+        bindingScroll.autohidesScrollers = true
+        bindingScroll.borderType = .noBorder
         bindingScroll.documentView = bindingContainer
-        advancedCard.addSubview(bindingScroll)
 
-        let ovTitle = label("键位占用总览")
-        ovTitle.font = .systemFont(ofSize: 11, weight: .semibold)
-        ovTitle.frame = NSRect(x: 0, y: 108, width: 200, height: 18)
-        advancedCard.addSubview(ovTitle)
-        advancedKeyboard.frame = NSRect(x: 0, y: 0, width: 380, height: 100)
-        advancedCard.addSubview(advancedKeyboard)
+        conflictLabel.font = .systemFont(ofSize: 12)
+        conflictLabel.textColor = DeckPalette.amberText
     }
 
-    // MARK: - 外观页
-
-    private func buildAppearancePane() -> NSView {
-        let pane = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 580))
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 14
-        stack.edgeInsets = NSEdgeInsets(top: 18, left: 22, bottom: 16, right: 22)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        pane.addSubview(stack)
-
-        stack.addArrangedSubview(sectionTitle("面板外观", "调整下方参数可实时预览面板尺寸与位置。"))
-
-        iconSizeSlider.cell = AccentSliderCell()
+    private func setupLookControls() {
+        iconSizeSlider.cell = DeckSliderCell()
         iconSizeSlider.minValue = 32; iconSizeSlider.maxValue = 96
         iconSizeSlider.isContinuous = true
         iconSizeSlider.target = self; iconSizeSlider.action = #selector(appearanceChanged)
-        iconSizeSlider.translatesAutoresizingMaskIntoConstraints = false
-        iconSizeSlider.widthAnchor.constraint(equalToConstant: 260).isActive = true
-        configureValueLabel(iconSizeValue)
-        let sizeRow = NSStackView(views: [label("图标大小："), iconSizeSlider, iconSizeValue])
-        sizeRow.orientation = .horizontal; sizeRow.alignment = .centerY; sizeRow.spacing = 8
-        stack.addArrangedSubview(sizeRow)
-
+        iconSizeSlider.frame = NSRect(x: 0, y: 0, width: 150, height: 20)
+        iconSizeValue.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .regular)
+        iconSizeValue.textColor = DeckPalette.sub
+        iconSizeValue.alignment = .right
+        iconSizeValue.frame = NSRect(x: 0, y: 0, width: 46, height: 20)
         positionPopup.addItems(withTitles: ["屏幕居中", "靠近程序坞（底部）", "靠近菜单栏（顶部）"])
         positionPopup.target = self; positionPopup.action = #selector(appearanceChanged)
-        positionPopup.translatesAutoresizingMaskIntoConstraints = false
-        positionPopup.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        stack.addArrangedSubview(formRow("显示位置", positionPopup))
-
+        positionPopup.frame = NSRect(x: 0, y: 0, width: 160, height: 26)
         screenPopup.addItems(withTitles: ["鼠标所在屏幕", "主显示器", "当前活跃窗口屏幕"])
         screenPopup.target = self; screenPopup.action = #selector(appearanceChanged)
-        screenPopup.translatesAutoresizingMaskIntoConstraints = false
-        screenPopup.widthAnchor.constraint(equalToConstant: 220).isActive = true
-        stack.addArrangedSubview(formRow("目标屏幕", screenPopup))
-
-        preview.translatesAutoresizingMaskIntoConstraints = false
-        preview.widthAnchor.constraint(equalToConstant: 600).isActive = true
-        preview.heightAnchor.constraint(equalToConstant: 230).isActive = true
-        stack.addArrangedSubview(preview)
-
-        NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: pane.topAnchor),
-            stack.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: pane.trailingAnchor)
-        ])
-        return pane
+        screenPopup.frame = NSRect(x: 0, y: 0, width: 160, height: 26)
     }
 
-    // MARK: - 工具
+    // MARK: - Tab 切换
 
-    private func label(_ text: String) -> NSTextField { NSTextField(labelWithString: text) }
-
-    private func sectionTitle(_ title: String, _ sub: String?) -> NSView {
-        let t = NSTextField(labelWithString: title)
-        t.font = .systemFont(ofSize: 13, weight: .semibold)
-        let s = NSStackView()
-        s.orientation = .vertical
-        s.alignment = .leading
-        s.spacing = 2
-        s.addArrangedSubview(t)
-        if let sub = sub {
-            let l = label(sub); l.font = .systemFont(ofSize: 11.5); l.textColor = .secondaryLabelColor
-            s.addArrangedSubview(l)
+    private func switchTab(_ index: Int) {
+        stopCapture()
+        currentTab = max(0, min(2, index))
+        topBar.selectedTab = currentTab
+        updateStatusBar()
+        switch currentTab {
+        case 0: rebuildGeneral()
+        case 1: rebuildKeys()
+        default: rebuildLook()
         }
-        return s
+        scroller.documentView = [generalPane, keysPane, lookPane][currentTab]
+        scroller.contentView.scroll(to: .zero)
+        scroller.reflectScrolledClipView(scroller.contentView)
     }
 
-    private func formRow(_ title: String, _ control: NSView) -> NSStackView {
-        let t = label(title)
-        t.alignment = .right
-        t.translatesAutoresizingMaskIntoConstraints = false
-        t.widthAnchor.constraint(equalToConstant: 80).isActive = true
-        let row = NSStackView(views: [t, control])
-        row.orientation = .horizontal
-        row.spacing = 10
-        row.alignment = .centerY
-        return row
+    private func updateStatusBar() {
+        let store = ConfigStore.shared
+        topBar.statusText = "\(store.trigger.symbol) \(store.mode == .advanced ? "自定义绑定" : "自动分配")"
     }
-
-    private func configureValueLabel(_ l: NSTextField) {
-        l.font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
-        l.textColor = .secondaryLabelColor
-        l.translatesAutoresizingMaskIntoConstraints = false
-        l.widthAnchor.constraint(equalToConstant: 60).isActive = true
-    }
-
-    // MARK: - 刷新
 
     func refresh() {
         let store = ConfigStore.shared
-        for (i, b) in triggerButtons.enumerated() {
-            b.state = TriggerKey.allCases[i] == store.trigger ? .on : .off
-        }
-        loginCheckbox.state = store.launchAtLogin ? .on : .off
+        loginSwitch.isOn = store.launchAtLogin
+        showClosedSwitch.isOn = store.showClosed
         delaySlider.integerValue = store.launchDelay
         delayValue.stringValue = "\(store.launchDelay) ms"
-        showClosedCheckbox.state = store.showClosed ? .on : .off
-        permissionLabel.stringValue = "按键监听权限：点右侧自检确认"
-        permissionLabel.textColor = .secondaryLabelColor
-
-        modeControl.selectedSegment = store.mode == .advanced ? 1 : 0
-        for (i, b) in charButtons.enumerated() { b.state = CharMode.allCases[i] == store.charMode ? .on : .off }
-        for (i, b) in layoutButtons.enumerated() { b.state = KeyLayout.allCases[i] == store.layout ? .on : .off }
-        for (i, b) in filterButtons.enumerated() {
-            let f = ["all", "pinned", "auto"][i]
-            b.state = f == filter ? .on : .off
-        }
-
         let a = store.appearance
         iconSizeSlider.doubleValue = min(max(a.iconSize, 32), 96)
         iconSizeValue.stringValue = "\(Int(a.iconSize)) px"
-        let posIndex = ["center", "bottom", "top"].firstIndex(of: a.position) ?? 0
-        positionPopup.selectItem(at: posIndex)
-        let screenIndex = ["mouse", "main", "focus"].firstIndex(of: a.screen) ?? 0
-        screenPopup.selectItem(at: screenIndex)
-        preview.apply(a)
-        preview.reloadItems()
-
-        reloadBindings()
-        refreshHudPreview()
-    }
-
-    private func reloadBindings() {
-        let store = ConfigStore.shared
-        let adv = store.mode == .advanced
-        basicCard.isHidden = adv
-        advancedCard.isHidden = !adv
-
-        let pool = Set(store.keyPool)
-        basicKeyboard.style = .pool
-        basicKeyboard.enabledSlots = pool
-        basicKeyboard.needsDisplay = true
-        basicCountLabel.stringValue = "\(store.layout.label) · \(store.charMode.label)\n共 \(pool.count) 个可用键"
-
-        let all = RunningAppsTracker.shared.boundApps()
-        boundRows = all.filter { row in
-            filter == "all" ? true : (filter == "pinned" ? row.pinned : !row.pinned)
-        }
-        let pinned = Set(all.filter { $0.pinned }.compactMap { $0.slot })
-        let auto = Set(all.filter { !$0.pinned }.compactMap { $0.slot })
-        advancedKeyboard.style = .occupancy
-        advancedKeyboard.pinnedSlots = pinned
-        advancedKeyboard.autoSlots = auto
-        advancedKeyboard.needsDisplay = true
-        let free = 36 - pinned.count - auto.count
-        capacityLabel.stringValue = "空闲 \(free) / 36 键"
-
-        let w = max(560, bindingScroll.contentSize.width)
-        bindingContainer.subviews.forEach { $0.removeFromSuperview() }
-        let rowH: CGFloat = 38
-        bindingContainer.frame = NSRect(x: 0, y: 0, width: w,
-                                        height: CGFloat(max(1, boundRows.count)) * rowH)
-        if boundRows.isEmpty {
-            let empty = label("这里还没有应用。点「+ 固定应用」给常用应用绑一个专属键。")
-            empty.font = .systemFont(ofSize: 12)
-            empty.textColor = .secondaryLabelColor
-            empty.frame = NSRect(x: 8, y: 8, width: w - 16, height: 20)
-            bindingContainer.addSubview(empty)
-        }
-        for (i, app) in boundRows.enumerated() {
-            let y = CGFloat(i) * rowH
-            let badge = NSView()
-            badge.wantsLayer = true
-            badge.layer?.cornerRadius = 6
-            badge.layer?.backgroundColor = (app.pinned
-                ? NSColor(calibratedWhite: 0.12, alpha: 1)
-                : NSColor(calibratedRed: 0.87, green: 0.93, blue: 1, alpha: 1)).cgColor
-            badge.frame = NSRect(x: 6, y: y + 5, width: 28, height: 26)
-            let bt = label(app.slot.flatMap { KeyTable.label(at: $0) } ?? "无")
-            bt.font = .boldSystemFont(ofSize: 12)
-            bt.textColor = app.pinned ? .white : .controlAccentColor
-            bt.alignment = .center
-            bt.frame = NSRect(x: 0, y: 3, width: 28, height: 20)
-            badge.addSubview(bt)
-            bindingContainer.addSubview(badge)
-
-            var x: CGFloat = 42
-            if let icon = app.icon {
-                let iv = NSImageView(frame: NSRect(x: x, y: y + 5, width: 26, height: 26))
-                iv.image = icon
-                iv.imageScaling = .scaleProportionallyUpOrDown
-                bindingContainer.addSubview(iv)
-                x += 32
-            }
-            let name = label(app.isRunning ? app.name : app.name + "（未打开）")
-            name.font = .systemFont(ofSize: 12.5)
-            name.lineBreakMode = .byTruncatingTail
-            name.frame = NSRect(x: x, y: y + 9, width: max(80, w - x - 200), height: 18)
-            if !app.isRunning { name.textColor = .secondaryLabelColor }
-            bindingContainer.addSubview(name)
-
-            let tag = label(app.pinned ? "固定" : "自动")
-            tag.font = .systemFont(ofSize: 10.5)
-            tag.textColor = app.pinned ? .controlAccentColor : .secondaryLabelColor
-            tag.frame = NSRect(x: w - 200, y: y + 10, width: 34, height: 16)
-            bindingContainer.addSubview(tag)
-
-            if app.pinned {
-                let rebind = NSButton(title: capturingBundleID == app.bundleID ? "按新键…" : "改键",
-                                      target: self, action: #selector(rebindClicked(_:)))
-                rebind.bezelStyle = .rounded
-                rebind.controlSize = .small
-                rebind.tag = i
-                rebind.frame = NSRect(x: w - 158, y: y + 5, width: 72, height: 26)
-                bindingContainer.addSubview(rebind)
-                let unpin = NSButton(title: "解除", target: self, action: #selector(unpinClicked(_:)))
-                unpin.bezelStyle = .rounded
-                unpin.controlSize = .small
-                unpin.tag = i
-                unpin.frame = NSRect(x: w - 80, y: y + 5, width: 64, height: 26)
-                bindingContainer.addSubview(unpin)
-            } else {
-                let pin = NSButton(title: "固定为专属键", target: self, action: #selector(pinAutoClicked(_:)))
-                pin.bezelStyle = .rounded
-                pin.controlSize = .small
-                pin.tag = i
-                pin.frame = NSRect(x: w - 128, y: y + 5, width: 112, height: 26)
-                bindingContainer.addSubview(pin)
-            }
-        }
-    }
-
-    private func refreshHudPreview() {
-        let items = Array(RunningAppsTracker.shared.displayItems.prefix(6)).map(HUDItem.init)
-        hudPreview.items = items
-        hudPreview.scale = 0.5
-        hudPreview.needsDisplay = true
-        let size = hudPreview.preferredSize
-        hudPreviewWidth.constant = size.width
-        hudPreviewHeight.constant = size.height
+        positionPopup.selectItem(at: ["center", "bottom", "top"].firstIndex(of: a.position) ?? 0)
+        screenPopup.selectItem(at: ["mouse", "main", "focus"].firstIndex(of: a.screen) ?? 0)
+        updateStatusBar()
+        switchTab(currentTab)
     }
 
     func show(tab: Int = 0) {
         stopCapture()
         refresh()
-        if tab >= 0, tab < tabView.numberOfTabViewItems {
-            tabView.selectTabViewItem(at: tab)
-        }
+        switchTab(tab)
         window?.center()
         NSApp.activate(ignoringOtherApps: true)
         window?.makeKeyAndOrderFront(nil)
         window?.makeFirstResponder(nil)
-        DispatchQueue.main.async { [weak self] in self?.reloadBindings() }
     }
 
-    // MARK: - 通用动作
+    // MARK: - 通用页
 
-    @objc private func triggerClicked(_ sender: NSButton) {
-        let key = TriggerKey.allCases[sender.tag]
-        ConfigStore.shared.trigger = key
+    private func rebuildGeneral() {
+        let w = contentWidth
+        var y: CGFloat = 18
+        generalPane.subviews.forEach { $0.removeFromSuperview() }
+
+        generalPane.addSubview(deckSectionHeader("全局触发键",
+            "左右两侧同名键均可触发，所有键位模式共用。", width: w))
+        y += 46
+
+        let triggerCard = DeckCard()
+        triggerCard.frame = NSRect(x: 0, y: y, width: w, height: 114)
+        let triggerSubs = ["推荐 · 少冲突", "单手顺手", "留意系统快捷键", "易与大写输入重叠"]
+        let cardInner = w - 32
+        let gap: CGFloat = 8
+        let cw = (cardInner - 3 * gap) / 4
+        for (i, key) in TriggerKey.allCases.enumerated() {
+            let c = TriggerChoiceView()
+            c.symbol = key.symbol
+            c.title = key.rawValue.capitalized
+            c.sub = triggerSubs[i]
+            c.active = ConfigStore.shared.trigger == key
+            c.frame = NSRect(x: 16 + CGFloat(i) * (cw + gap), y: 14, width: cw, height: 86)
+            c.onClick = { [weak self] in self?.triggerClicked(i) }
+            triggerCard.addSubview(c)
+        }
+        generalPane.addSubview(triggerCard)
+        y += 114 + 14
+
+        generalPane.addSubview(deckSectionHeader("行为与启动", nil, width: w))
+        y += 28
+
+        let behaviorCard = DeckCard()
+        behaviorCard.frame = NSRect(x: 0, y: y, width: w, height: 186)
+        let sliderWrap = DeckFlippedView()
+        sliderWrap.frame = NSRect(x: 0, y: 0, width: 150 + 8 + 46, height: 22)
+        sliderWrap.addSubview(delaySlider)
+        delaySlider.frame = NSRect(x: 0, y: 1, width: 150, height: 20)
+        delayValue.frame = NSRect(x: 158, y: 1, width: 46, height: 20)
+        sliderWrap.addSubview(delayValue)
+
+        let rows = [
+            deckCardRow(title: "登录时自动启动", sub: "保持后台常驻，随时响应触发键",
+                        control: loginSwitch, width: w, height: 62),
+            deckCardRow(title: "按住触发键后延迟显示面板", sub: "避免快速组合键时面板闪烁",
+                        control: sliderWrap, width: w, height: 62),
+            deckCardRow(title: "高级模式下显示未打开的已固定应用",
+                        sub: "以半透明角标显示，按下对应键可直接启动",
+                        control: showClosedSwitch, width: w, height: 62, last: true)
+        ]
+        for (i, r) in rows.enumerated() {
+            r.frame.origin.y = 8 + CGFloat(i) * 62
+            behaviorCard.addSubview(r)
+        }
+        generalPane.addSubview(behaviorCard)
+        y += 186 + 20
+
+        generalPane.frame = NSRect(x: 20, y: 0, width: w, height: y)
+    }
+
+    // MARK: - 键位页
+
+    private func rebuildKeys() {
+        let w = contentWidth
+        let store = ConfigStore.shared
+        let adv = store.mode == .advanced
+        keysPane.subviews.forEach { $0.removeFromSuperview() }
+
+        var y: CGFloat = 18
+        let jump = DeckButton(); jump.style = .ghost; jump.titleText = "更改触发键 →"; jump.fontSize = 11.5
+        jump.frame = NSRect(x: 0, y: 0, width: 104, height: 22)
+        jump.onClick = { [weak self] in self?.switchTab(0) }
+        keysPane.addSubview(deckSectionHeader("键位分配模式",
+            "切换不会丢失各自的配置；按住 \(store.trigger.label) 即可触发面板。",
+            width: w, extra: jump))
+        y += 46
+
+        let modeCard = DeckCard()
+        modeCard.frame = NSRect(x: 0, y: y, width: w, height: 84)
+        let gap: CGFloat = 8
+        let cw = (w - 20 - gap) / 2
+        for (i, b) in modeButtons.enumerated() {
+            b.active = (i == 0 && !adv) || (i == 1 && adv)
+            b.frame = NSRect(x: 10 + CGFloat(i) * (cw + gap), y: 10, width: cw, height: 64)
+            modeCard.addSubview(b)
+        }
+        keysPane.addSubview(modeCard)
+        y += 84 + 12
+
+        if !adv {
+            let card = DeckCard()
+            card.frame = NSRect(x: 0, y: y, width: w, height: 286)
+
+            let ctrlLabel = { (text: String, x: CGFloat, width: CGFloat) -> NSTextField in
+                let l = NSTextField(labelWithString: text)
+                l.font = .systemFont(ofSize: 11, weight: .semibold)
+                l.textColor = DeckPalette.sub
+                l.frame = NSRect(x: x, y: 14, width: width, height: 16)
+                return l
+            }
+            card.addSubview(ctrlLabel("字符范围", 16, 280))
+            card.addSubview(ctrlLabel("键盘区域", 328, 390))
+
+            let pillW: CGFloat = 90, pgap: CGFloat = 6
+            for (i, b) in charButtons.enumerated() {
+                b.style = .pill(active: CharMode.allCases[i] == store.charMode)
+                b.frame = NSRect(x: 16 + CGFloat(i) * (pillW + pgap), y: 36, width: pillW, height: 29)
+                card.addSubview(b)
+            }
+            let layoutW: CGFloat = 114
+            for (i, b) in layoutButtons.enumerated() {
+                b.style = .pill(active: KeyLayout.allCases[i] == store.layout)
+                b.frame = NSRect(x: 328 + CGFloat(i) * (layoutW + pgap), y: 36, width: layoutW, height: 29)
+                card.addSubview(b)
+            }
+
+            let kbdBox = DeckFlippedView(); kbdBox.frame = NSRect(x: 16, y: 82, width: w - 32, height: 190)
+            kbdBox.drawCallback = {
+                drawRoundRect(NSRect(x: 0, y: 0, width: w - 32, height: 190), radius: 10,
+                              fill: DeckPalette.kbdBox, stroke: DeckPalette.rgb(0, 0, 0, 0.07))
+            }
+            basicKeyboard.style = .pool
+            basicKeyboard.enabledSlots = Set(store.keyPool)
+            basicKeyboard.frame = NSRect(x: 0, y: 10, width: w - 32, height: DeckKeyboardStrip.idealHeight)
+            kbdBox.addSubview(basicKeyboard)
+
+            let legend = deckLegend([("字母", DeckPalette.blue, false),
+                                     ("数字", DeckPalette.green, false),
+                                     ("停用", DeckPalette.rgb(225, 225, 230), false)], width: 220)
+            legend.frame.origin = NSPoint(x: 10, y: 166)
+            kbdBox.addSubview(legend)
+            let pool = store.keyPool
+            basicCountLabel.stringValue = "\(store.layout.label) · \(store.charMode.label) · 可用 \(pool.count) 键"
+            basicCountLabel.font = .systemFont(ofSize: 11)
+            basicCountLabel.textColor = DeckPalette.sub
+            basicCountLabel.alignment = .right
+            basicCountLabel.frame = NSRect(x: w - 260, y: 163, width: 230, height: 18)
+            kbdBox.addSubview(basicCountLabel)
+            card.addSubview(kbdBox)
+            keysPane.addSubview(card)
+            y += 286 + 12
+        } else {
+            // 冲突条
+            let showConflict = pendingConflict != nil
+            conflictBar.isHidden = !showConflict
+            conflictBar.frame = NSRect(x: 0, y: y, width: w, height: 44)
+            conflictBar.drawCallback = {
+                drawRoundRect(NSRect(x: 0, y: 0, width: w, height: 44), radius: 9,
+                              fill: DeckPalette.amberSoft, stroke: DeckPalette.amberBorder)
+            }
+            if showConflict {
+                for v in conflictBar.subviews where !(v is NSTextField) { v.removeFromSuperview() }
+                conflictLabel.removeFromSuperview()
+                conflictBar.addSubview(conflictLabel)
+                conflictLabel.frame = NSRect(x: 12, y: 12, width: w - 330, height: 20)
+                let swap = DeckButton(); swap.style = .primary; swap.titleText = "互换键位"
+                swap.frame = NSRect(x: w - 312, y: 9, width: 78, height: 26)
+                swap.onClick = { [weak self] in self?.conflictSwap() }
+                let replace = DeckButton(); replace.style = .normal; replace.titleText = "覆盖原绑定"
+                replace.frame = NSRect(x: w - 228, y: 9, width: 84, height: 26)
+                replace.onClick = { [weak self] in self?.conflictReplace() }
+                let cancel = DeckButton(); cancel.style = .ghost; cancel.titleText = "取消"
+                cancel.frame = NSRect(x: w - 138, y: 9, width: 52, height: 26)
+                cancel.onClick = { [weak self] in self?.conflictCancel() }
+                conflictBar.addSubview(swap); conflictBar.addSubview(replace); conflictBar.addSubview(cancel)
+            }
+            keysPane.addSubview(conflictBar)
+            y += showConflict ? 44 + 10 : 0
+
+            let listCard = DeckCard()
+            listCard.frame = NSRect(x: 0, y: y, width: w, height: 340)
+            let all = RunningAppsTracker.shared.boundApps()
+            let pinCount = all.filter { $0.pinned }.count
+            let autoCount = all.count - pinCount
+            let countTexts = ["全部 \(all.count)", "已固定 \(pinCount)", "自动 \(autoCount)"]
+
+            let filterBg = DeckFlippedView(); filterBg.frame = NSRect(x: 16, y: 14, width: 258, height: 28)
+            filterBg.drawCallback = {
+                drawRoundRect(NSRect(x: 0, y: 0, width: 258, height: 28), radius: 8, fill: DeckPalette.segTrack)
+            }
+            listCard.addSubview(filterBg)
+            for (i, b) in filterButtons.enumerated() {
+                b.style = .fpill(active: ["all", "pinned", "auto"][i] == filter)
+                b.titleText = countTexts[i]
+                b.fontSize = 11
+                b.frame = NSRect(x: 19 + CGFloat(i) * 84, y: 17, width: 82, height: 22)
+                listCard.addSubview(b)
+            }
+            let free = 36 - Set(all.compactMap { $0.slot }).count
+            capacityLabel.stringValue = "空闲 \(free) / 36 键"
+            capacityLabel.font = .systemFont(ofSize: 11.5)
+            capacityLabel.textColor = DeckPalette.sub
+            capacityLabel.frame = NSRect(x: w - 240, y: 20, width: 116, height: 18)
+            capacityLabel.alignment = .right
+            listCard.addSubview(capacityLabel)
+            let add = DeckButton(); add.style = .primary; add.titleText = "+ 固定应用"
+            add.frame = NSRect(x: w - 116, y: 14, width: 100, height: 28)
+            add.onClick = { [weak self] in self?.addAppClicked() }
+            listCard.addSubview(add)
+
+            bindingScroll.frame = NSRect(x: 12, y: 52, width: w - 24, height: 276)
+            listCard.addSubview(bindingScroll)
+            rebuildBindingRows()
+            keysPane.addSubview(listCard)
+            y += 340 + 12
+
+            let ovCard = DeckCard()
+            ovCard.frame = NSRect(x: 0, y: y, width: w, height: 180)
+            let ovTitle = NSTextField(labelWithString: "键位占用总览（悬停查看对应应用）")
+            ovTitle.font = .systemFont(ofSize: 11, weight: .semibold)
+            ovTitle.textColor = DeckPalette.sub
+            ovTitle.frame = NSRect(x: 16, y: 12, width: 280, height: 16)
+            ovCard.addSubview(ovTitle)
+            let ovLegend = deckLegend([("固定", DeckPalette.text, false),
+                                       ("自动", DeckPalette.blueSoft, false),
+                                       ("空闲", DeckPalette.rgb(208, 208, 214), true)], width: 220)
+            ovLegend.frame.origin = NSPoint(x: w - 236, y: 12)
+            ovCard.addSubview(ovLegend)
+            let ovBox = DeckFlippedView(); ovBox.frame = NSRect(x: 16, y: 36, width: w - 32, height: 132)
+            ovBox.drawCallback = {
+                drawRoundRect(NSRect(x: 0, y: 0, width: w - 32, height: 132), radius: 10,
+                              fill: DeckPalette.kbdBox, stroke: DeckPalette.rgb(0, 0, 0, 0.07))
+            }
+            advancedKeyboard.style = .occupancy
+            advancedKeyboard.pinnedSlots = Set(all.filter { $0.pinned }.compactMap { $0.slot })
+            advancedKeyboard.autoSlots = Set(all.filter { !$0.pinned }.compactMap { $0.slot })
+            advancedKeyboard.frame = NSRect(x: 0, y: 4, width: w - 32, height: DeckKeyboardStrip.idealHeight)
+            ovBox.addSubview(advancedKeyboard)
+            ovCard.addSubview(ovBox)
+            keysPane.addSubview(ovCard)
+            y += 180 + 12
+        }
+
+        keysStage.frame = NSRect(x: 0, y: y, width: w, height: 190)
+        configureStage(keysStage, iconSize: 40)
+        keysStage.relayout()
+        keysPane.addSubview(keysStage)
+        y += 190 + 20
+
+        keysPane.frame = NSRect(x: 20, y: 0, width: w, height: y)
+    }
+
+    private func rebuildBindingRows() {
+        let all = RunningAppsTracker.shared.boundApps()
+        boundRows = all.filter { row in
+            filter == "all" ? true : (filter == "pinned" ? row.pinned : !row.pinned)
+        }
+        let w = max(560, bindingScroll.contentSize.width)
+        bindingContainer.subviews.forEach { $0.removeFromSuperview() }
+        var y: CGFloat = 6
+        let pinnedApps = all.filter { $0.pinned }
+        let autoApps = all.filter { !$0.pinned }
+        var groups: [(String, String, [BoundApp], String)] = []
+        if filter == "all" || filter == "pinned" {
+            groups.append(("已固定", "退出仍保留键位 · 按键可启动", pinnedApps, "暂无已固定的应用"))
+        }
+        if filter == "all" || filter == "auto" {
+            groups.append(("当前运行 · 自动分配", "临时占键 · 退出即释放", autoApps, "当前没有自动分配的运行中应用"))
+        }
+        for (title, meta, items, empty) in groups {
+        let head = NSTextField(labelWithString: "\(title) \(items.count)")
+        head.font = .systemFont(ofSize: 11, weight: .semibold)
+        head.textColor = DeckPalette.sub
+        head.frame = NSRect(x: 6, y: y, width: 300, height: 16)
+        bindingContainer.addSubview(head)
+        let metaField = NSTextField(labelWithString: meta)
+        metaField.font = .systemFont(ofSize: 10.5)
+        metaField.textColor = DeckPalette.muted
+        metaField.alignment = .right
+        metaField.frame = NSRect(x: w - 300, y: y, width: 290, height: 16)
+        bindingContainer.addSubview(metaField)
+        y += 24
+        if items.isEmpty {
+            let e = NSTextField(labelWithString: empty)
+            e.font = .systemFont(ofSize: 12)
+            e.textColor = DeckPalette.muted
+            e.alignment = .center
+            e.frame = NSRect(x: 8, y: y, width: w - 16, height: 28)
+            bindingContainer.addSubview(e)
+            y += 34
+        } else {
+            for app in items {
+                let rec = capturingBundleID == app.bundleID
+                let keyStr = app.slot.flatMap { KeyTable.label(at: $0) } ?? ""
+                let tag = rec ? "按键" : (app.pinned ? "固定" : (app.slot != nil ? "临时" : "已满"))
+                let row = BindingRowView(row: .init(bundleID: app.bundleID, name: app.name,
+                                                    icon: app.icon, key: keyStr, tag: tag,
+                                                    running: app.isRunning, pinned: app.pinned,
+                                                    recording: rec), width: w - 12)
+                row.frame.origin = NSPoint(x: 6, y: y)
+                row.onRebind = { [weak self] in self?.toggleCapture(app.bundleID) }
+                row.onUnpin = { [weak self] in self?.unpinClicked(app.bundleID) }
+                row.onPinCurrent = { [weak self] in
+                    if let s = app.slot { self?.pinCurrentKey(app.bundleID, slot: s) }
+                }
+                row.onBeginPin = { [weak self] in self?.beginCapture(bundleID: app.bundleID) }
+                row.onCancelRecord = { [weak self] in self?.stopCapture(); self?.rebuildKeys() }
+                row.rebuild()
+                bindingContainer.addSubview(row)
+                y += 48
+            }
+        }
+        }
+        y += 8
+        bindingContainer.frame = NSRect(x: 0, y: 0, width: w, height: max(276, y))
+    }
+
+    private func configureStage(_ stage: DeckHUDStage, iconSize: CGFloat) {
+        let store = ConfigStore.shared
+        let pool = store.keyPool
+        let all = RunningAppsTracker.shared.displayItems
+        var items: [DeckStageCell.Item] = []
+        if store.mode == .basic {
+            stage.modeLabel = "自动分配效果（仅显示已打开应用）"
+            stage.legend = "● 按打开顺序自动分配    ○ 无角标表示超出当前键池（可鼠标点击）"
+            for (i, app) in all.filter({ $0.isRunning }).enumerated() {
+                let key = i < pool.count ? KeyTable.label(at: pool[i]) : ""
+                items.append(.init(key: key, name: app.name, icon: app.icon,
+                                   kind: key.isEmpty ? "nobk" : "auto", closed: false))
+            }
+        } else {
+            stage.modeLabel = "自定义绑定效果"
+            stage.legend = "■ 固定键位    ■ 自动分配    □ 未打开（按键可直接启动）"
+            for app in all {
+                if !app.isRunning && !store.showClosed { continue }
+                let key = app.slot.flatMap { KeyTable.label(at: $0) } ?? ""
+                let kind = app.kind == .pin ? "pin" : (app.kind == .auto ? "auto" : "nobk")
+                items.append(.init(key: key, name: app.name, icon: app.icon,
+                                   kind: kind, closed: !app.isRunning))
+            }
+        }
+        stage.items = items
+        stage.iconSize = iconSize
+        stage.position = store.appearance.position
+        stage.onCellClick = { item in
+            let app = RunningAppsTracker.shared.displayItems.first { $0.name == item.name }
+            (NSApp.delegate as? AppDelegate)?.activate(bundleID: app?.bundleID ?? "", via: "preview")
+        }
+    }
+
+    // MARK: - 外观页
+
+    private func rebuildLook() {
+        let w = contentWidth
+        var y: CGFloat = 18
+        lookPane.subviews.forEach { $0.removeFromSuperview() }
+        lookPane.addSubview(deckSectionHeader("面板外观",
+            "调整下方参数可实时预览面板尺寸与位置。", width: w))
+        y += 46
+
+        let card = DeckCard()
+        card.frame = NSRect(x: 0, y: y, width: w, height: 186)
+        let sliderWrap = DeckFlippedView()
+        sliderWrap.frame = NSRect(x: 0, y: 0, width: 204, height: 22)
+        iconSizeSlider.frame = NSRect(x: 0, y: 1, width: 150, height: 20)
+        iconSizeValue.frame = NSRect(x: 158, y: 1, width: 46, height: 20)
+        sliderWrap.addSubview(iconSizeSlider); sliderWrap.addSubview(iconSizeValue)
+        let rows = [
+            deckCardRow(title: "图标大小", sub: "影响面板中每个应用图标的视觉尺寸",
+                        control: sliderWrap, width: w, height: 62),
+            deckCardRow(title: "显示位置", sub: "面板呼出时在屏幕上的默认锚点",
+                        control: positionPopup, width: w, height: 62),
+            deckCardRow(title: "目标屏幕", sub: "多显示器环境下的显示策略",
+                        control: screenPopup, width: w, height: 62, last: true)
+        ]
+        for (i, r) in rows.enumerated() {
+            r.frame.origin.y = 8 + CGFloat(i) * 62
+            card.addSubview(r)
+        }
+        lookPane.addSubview(card)
+        y += 186 + 12
+
+        lookStage.frame = NSRect(x: 0, y: y, width: w, height: 200)
+        configureStage(lookStage, iconSize: min(max(ConfigStore.shared.appearance.iconSize, 32), 96))
+        lookStage.relayout()
+        lookPane.addSubview(lookStage)
+        y += 200 + 20
+
+        lookPane.frame = NSRect(x: 20, y: 0, width: w, height: y)
+    }
+
+    // MARK: - 动作
+
+    @objc private func triggerClicked(_ i: Int) {
+        ConfigStore.shared.trigger = TriggerKey.allCases[i]
         (NSApp.delegate as? AppDelegate)?.applyHotkeySettings()
-        refresh()
+        rebuildGeneral(); updateStatusBar()
     }
-
     @objc private func loginToggled() {
-        ConfigStore.shared.setLaunchAtLogin(loginCheckbox.state == .on)
+        ConfigStore.shared.setLaunchAtLogin(loginSwitch.isOn)
     }
-
     @objc private func delayChanged() {
         let v = Int(delaySlider.integerValue)
         delayValue.stringValue = "\(v) ms"
         ConfigStore.shared.launchDelay = v
         (NSApp.delegate as? AppDelegate)?.applyHotkeySettings()
     }
-
     @objc private func showClosedToggled() {
-        ConfigStore.shared.showClosed = showClosedCheckbox.state == .on
-        reloadBindings()
-        refreshHudPreview()
+        ConfigStore.shared.showClosed = showClosedSwitch.isOn
+        rebuildKeys()
     }
-
     @objc private func runSelfCheck() {
-        (NSApp.delegate as? AppDelegate)?.performSelfCheck { [weak self] ok, _ in
-            self?.permissionLabel.stringValue = ok ? "按键监听权限：正常" : "按键监听权限：未生效"
-            self?.permissionLabel.textColor = ok ? .systemGreen : .systemRed
+        (NSApp.delegate as? AppDelegate)?.performSelfCheck { ok, _ in
             if !ok { (NSApp.delegate as? AppDelegate)?.showPermissionAlertPublic() }
         }
     }
 
-    // MARK: - 键位动作
-
-    @objc private func modeChanged() {
+    private func setMode(_ mode: KeyMode) {
         stopCapture()
-        ConfigStore.shared.mode = modeControl.selectedSegment == 1 ? .advanced : .basic
-        reloadBindings()
-        refreshHudPreview()
+        ConfigStore.shared.mode = mode
+        pendingConflict = nil
+        rebuildKeys(); updateStatusBar()
+    }
+    private func charClicked(_ i: Int) {
+        ConfigStore.shared.charMode = CharMode.allCases[i]
+        rebuildKeys()
+    }
+    private func layoutClicked(_ i: Int) {
+        ConfigStore.shared.layout = KeyLayout.allCases[i]
+        rebuildKeys()
+    }
+    private func filterClicked(_ f: String) {
+        filter = f
+        rebuildKeys()
     }
 
-    @objc private func charClicked(_ sender: NSButton) {
-        ConfigStore.shared.charMode = CharMode.allCases[sender.tag]
-        refresh()
-    }
-
-    @objc private func layoutClicked(_ sender: NSButton) {
-        ConfigStore.shared.layout = KeyLayout.allCases[sender.tag]
-        refresh()
-    }
-
-    @objc private func filterClicked(_ sender: NSButton) {
-        filter = ["all", "pinned", "auto"][sender.tag]
-        reloadBindings()
+    private func toggleCapture(_ bundleID: String) {
+        if capturingBundleID == bundleID { stopCapture(); rebuildKeys() }
+        else { beginCapture(bundleID: bundleID) }
     }
 
     private func beginCapture(bundleID: String) {
         stopCapture()
         capturingBundleID = bundleID
-        reloadBindings()
+        rebuildKeys()
         captureMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self = self else { return event }
             if event.keyCode == 53 {
-                self.stopCapture(); self.reloadBindings()
+                self.stopCapture(); self.rebuildKeys()
                 return nil
             }
             guard let slot = KeyTable.slot(forKeycode: Int64(event.keyCode)) else {
@@ -701,25 +978,13 @@ final class PreferencesWindowController: NSWindowController {
             self.stopCapture()
             if let other = occupant {
                 let name = RunningAppsTracker.shared.boundRowsName(other)
-                let alert = NSAlert()
-                alert.messageText = "键位 \(KeyTable.label(at: slot)) 已被「\(name)」占用"
-                alert.informativeText = "要互换两个应用的键位，还是覆盖原绑定？"
-                alert.addButton(withTitle: "互换")
-                alert.addButton(withTitle: "覆盖")
-                alert.addButton(withTitle: "取消")
-                let r = alert.runModal()
-                let resolution: RunningAppsTracker.ConflictResolution
-                if r == .alertFirstButtonReturn { resolution = .swap }
-                else if r == .alertSecondButtonReturn { resolution = .replace }
-                else { resolution = .cancel }
-                if resolution != .cancel {
-                    RunningAppsTracker.shared.pin(bundleID: bundleID, toSlot: slot, resolution: resolution)
-                }
+                self.pendingConflict = (bundleID, slot)
+                self.conflictLabel.stringValue = "键位 \(KeyTable.label(at: slot)) 已被「\(name)」固定占用，要如何处理？"
+                self.rebuildKeys()
             } else {
                 RunningAppsTracker.shared.pin(bundleID: bundleID, toSlot: slot)
+                self.rebuildKeys()
             }
-            self.reloadBindings()
-            self.refreshHudPreview()
             return nil
         }
     }
@@ -730,26 +995,25 @@ final class PreferencesWindowController: NSWindowController {
         capturingBundleID = nil
     }
 
-    @objc private func rebindClicked(_ sender: NSButton) {
-        let i = sender.tag
-        guard i >= 0, i < boundRows.count else { return }
-        let id = boundRows[i].bundleID
-        if capturingBundleID == id { stopCapture(); reloadBindings() }
-        else { beginCapture(bundleID: id) }
+    private func unpinClicked(_ bundleID: String) {
+        RunningAppsTracker.shared.unpin(bundleID: bundleID)
+        rebuildKeys()
+    }
+    private func pinCurrentKey(_ bundleID: String, slot: Int) {
+        stopCapture()
+        RunningAppsTracker.shared.pin(bundleID: bundleID, toSlot: slot)
+        rebuildKeys()
     }
 
-    @objc private func unpinClicked(_ sender: NSButton) {
-        let i = sender.tag
-        guard i >= 0, i < boundRows.count else { return }
-        RunningAppsTracker.shared.unpin(bundleID: boundRows[i].bundleID)
-        reloadBindings()
-        refreshHudPreview()
-    }
-
-    @objc private func pinAutoClicked(_ sender: NSButton) {
-        let i = sender.tag
-        guard i >= 0, i < boundRows.count else { return }
-        beginCapture(bundleID: boundRows[i].bundleID)
+    private var pendingConflict: (bundleID: String, slot: Int)?
+    @objc private func conflictSwap() { resolveConflict(.swap) }
+    @objc private func conflictReplace() { resolveConflict(.replace) }
+    @objc private func conflictCancel() { pendingConflict = nil; rebuildKeys() }
+    private func resolveConflict(_ r: RunningAppsTracker.ConflictResolution) {
+        guard let c = pendingConflict else { return }
+        RunningAppsTracker.shared.pin(bundleID: c.bundleID, toSlot: c.slot, resolution: r)
+        pendingConflict = nil
+        rebuildKeys()
     }
 
     @objc private func addAppClicked() {
@@ -778,30 +1042,11 @@ final class PreferencesWindowController: NSWindowController {
                 alert.runModal()
                 return
             }
-            self.reloadBindings()
-            self.refreshHudPreview()
+            self.rebuildKeys()
         }
         if let window = window { panel.beginSheetModal(for: window, completionHandler: finish) }
         else { finish(panel.runModal()) }
     }
-
-    private var pendingConflict: (bundleID: String, slot: Int)?
-    @objc private func conflictSwap() { resolveConflict(.swap) }
-    @objc private func conflictReplace() { resolveConflict(.replace) }
-    @objc private func conflictCancel() {
-        pendingConflict = nil
-        conflictBar.isHidden = true
-    }
-    private func resolveConflict(_ r: RunningAppsTracker.ConflictResolution) {
-        guard let c = pendingConflict else { return }
-        RunningAppsTracker.shared.pin(bundleID: c.bundleID, toSlot: c.slot, resolution: r)
-        pendingConflict = nil
-        conflictBar.isHidden = true
-        reloadBindings()
-        refreshHudPreview()
-    }
-
-    // MARK: - 外观动作
 
     @objc private func appearanceChanged() {
         var a = ConfigStore.shared.appearance
@@ -810,8 +1055,7 @@ final class PreferencesWindowController: NSWindowController {
         a.position = ["center", "bottom", "top"][positionPopup.indexOfSelectedItem]
         a.screen = ["mouse", "main", "focus"][screenPopup.indexOfSelectedItem]
         ConfigStore.shared.appearance = a
-        preview.apply(a)
-        preview.reloadItems()
+        rebuildLook()
     }
 }
 
