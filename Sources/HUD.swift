@@ -57,6 +57,16 @@ final class HUDView: NSView {
         didSet { if oldValue != scale { needsDisplay = true } }
     }
 
+    var theme: HUDTheme = .dark {
+        didSet { if oldValue != theme { needsDisplay = true } }
+    }
+
+    private var resolvedTheme: HUDTheme {
+        guard theme == .system else { return theme }
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        return dark ? .dark : .light
+    }
+
     var items: [HUDItem] = [] {
         didSet { hoveredIndex = -1; needsDisplay = true }
     }
@@ -123,7 +133,9 @@ final class HUDView: NSView {
     private static let fontCandidates: [CGFloat] = [12, 11, 10]
 
     private func fittedName(_ name: String, maxWidth: CGFloat) -> NSAttributedString {
-        let color = NSColor(calibratedWhite: 1.0, alpha: 0.9)
+        let light = resolvedTheme == .light
+        let color = light ? NSColor(calibratedWhite: 0.10, alpha: 0.92)
+                          : NSColor(calibratedWhite: 1.0, alpha: 0.9)
         var lastAttrs: [NSAttributedString.Key: Any] = [:]
         for base in Self.fontCandidates {
             let attrs: [NSAttributedString.Key: Any] = [
@@ -151,10 +163,13 @@ final class HUDView: NSView {
     // MARK: 绘制
 
     override func draw(_ dirtyRect: NSRect) {
+        let light = resolvedTheme == .light
         let bg = NSBezierPath(roundedRect: bounds, xRadius: 20 * scale, yRadius: 20 * scale)
-        NSColor(calibratedWhite: 0.10, alpha: 0.86).setFill()
+        (light ? NSColor(calibratedWhite: 0.97, alpha: 0.86)
+               : NSColor(calibratedWhite: 0.10, alpha: 0.86)).setFill()
         bg.fill()
-        NSColor(calibratedWhite: 1.0, alpha: 0.14).setStroke()
+        (light ? NSColor(calibratedWhite: 0.0, alpha: 0.12)
+               : NSColor(calibratedWhite: 1.0, alpha: 0.14)).setStroke()
         bg.lineWidth = 1
         bg.stroke()
 
@@ -162,7 +177,7 @@ final class HUDView: NSView {
             let text = "当前没有可显示的应用"
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 13),
-                .foregroundColor: NSColor.white
+                .foregroundColor: light ? NSColor(calibratedWhite: 0.2, alpha: 1) : NSColor.white
             ]
             let size = (text as NSString).size(withAttributes: attrs)
             (text as NSString).draw(
@@ -184,7 +199,8 @@ final class HUDView: NSView {
                     y: rect.minY - hoverPad,
                     width: itemWidth - 8 * scale,
                     height: rowUnit + hoverPad * 2)
-                NSColor(calibratedWhite: 1.0, alpha: 0.18).setFill()
+                (light ? NSColor(calibratedWhite: 0.0, alpha: 0.08)
+                       : NSColor(calibratedWhite: 1.0, alpha: 0.18)).setFill()
                 NSBezierPath(roundedRect: cell, xRadius: 14 * scale, yRadius: 14 * scale).fill()
             }
 
@@ -355,6 +371,11 @@ final class HUDController {
         view.resetInteraction()
         stickyHide = false
         view.items = items
+        view.theme = store.hudTheme
+        let resolved = store.hudTheme == .system
+            ? (NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? HUDTheme.dark : .light)
+            : store.hudTheme
+        panel.appearance = NSAppearance(named: resolved == .dark ? .darkAqua : .aqua)
 
         let appearance = store.appearance
         let mouse = NSEvent.mouseLocation

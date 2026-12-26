@@ -156,10 +156,41 @@ enum KeyTable {
     }
 }
 
+// MARK: - 静默应用与外观主题
+
+enum SilentMode: String, Codable, CaseIterable {
+    case hidePanel  // 仅隐藏面板（不弹 HUD，但修饰键 + 字符键仍静默切换）
+    case disable    // 完全禁用（完全放行键盘事件给前景应用）
+
+    var label: String {
+        switch self {
+        case .hidePanel: return "仅隐藏面板"
+        case .disable:   return "完全禁用"
+        }
+    }
+}
+
+struct SilentApp: Codable, Equatable {
+    var bundleId: String
+    var mode: SilentMode
+}
+
+enum HUDTheme: String, CaseIterable {
+    case system, dark, light
+
+    var label: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .dark:   return "深色毛玻璃"
+        case .light:  return "浅色毛玻璃"
+        }
+    }
+}
+
 // MARK: - 外观
 
 struct Appearance: Codable, Equatable {
-    var iconSize: Double = 76      // 32 ~ 96 px（76 = 原视觉基准，1.0×）
+    var iconSize: Double = 76      // 32 ~ 120 px，步长 4（76 = 已定稿的原视觉基准）
     var position: String = "center" // center / bottom / top
     var screen: String = "mouse"    // mouse / main / focus
 
@@ -202,12 +233,17 @@ struct DeckConfig: Codable {
     var layout: String = KeyLayout.left.rawValue
     var showClosed: Bool = true
     var launchDelay: Int = 150
+    var hideActiveOnRetap: Bool = true
+    var hideOnModifierRelease: Bool = true
+    var hudTheme: String = HUDTheme.dark.rawValue
+    var silentApps: [String: String] = [:]
     var appearance: Appearance = Appearance()
     /// bundleID -> 槽位记录（一套统一 36 键表）
     var bindings: [String: SlotRecord]?
 
     enum CodingKeys: String, CodingKey {
         case trigger, mode, charMode, layout, showClosed, launchDelay, appearance, bindings
+        case hideActiveOnRetap, hideOnModifierRelease, hudTheme, silentApps
         case side, leftSlots, rightSlots   // 旧版字段，仅迁移用
     }
 
@@ -221,6 +257,10 @@ struct DeckConfig: Codable {
         layout = try c.decodeIfPresent(String.self, forKey: .layout) ?? KeyLayout.left.rawValue
         showClosed = try c.decodeIfPresent(Bool.self, forKey: .showClosed) ?? true
         launchDelay = try c.decodeIfPresent(Int.self, forKey: .launchDelay) ?? 150
+        hideActiveOnRetap = try c.decodeIfPresent(Bool.self, forKey: .hideActiveOnRetap) ?? true
+        hideOnModifierRelease = try c.decodeIfPresent(Bool.self, forKey: .hideOnModifierRelease) ?? true
+        hudTheme = try c.decodeIfPresent(String.self, forKey: .hudTheme) ?? HUDTheme.dark.rawValue
+        silentApps = try c.decodeIfPresent([String: String].self, forKey: .silentApps) ?? [:]
         appearance = try c.decodeIfPresent(Appearance.self, forKey: .appearance) ?? Appearance()
 
         if let unified = try c.decodeIfPresent([String: SlotRecord].self, forKey: .bindings) {
@@ -261,6 +301,10 @@ struct DeckConfig: Codable {
         try c.encode(layout, forKey: .layout)
         try c.encode(showClosed, forKey: .showClosed)
         try c.encode(launchDelay, forKey: .launchDelay)
+        try c.encode(hideActiveOnRetap, forKey: .hideActiveOnRetap)
+        try c.encode(hideOnModifierRelease, forKey: .hideOnModifierRelease)
+        try c.encode(hudTheme, forKey: .hudTheme)
+        try c.encode(silentApps, forKey: .silentApps)
         try c.encode(appearance, forKey: .appearance)
         try c.encodeIfPresent(bindings, forKey: .bindings)
     }
@@ -282,15 +326,92 @@ final class ConfigStore {
         if let data = try? Data(contentsOf: file),
            let decoded = try? JSONDecoder().decode(DeckConfig.self, from: data) {
             config = decoded
+            syncUserDefaults()
         } else if let data = try? Data(contentsOf: legacy),
                   let decoded = try? JSONDecoder().decode(DeckConfig.self, from: data) {
             config = decoded
+            save()
+        } else if let restored = Self.loadFromUserDefaults() {
+            config = restored
             save()
         } else {
             config = DeckConfig()
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             save()
         }
+    }
+
+    /// 14 项 deck.v2.* 配置集中持久化于 UserDefaults（与 config.json 同步）
+    func syncUserDefaults() {
+        let d = UserDefaults.standard
+        let cfg = config
+        d.set(cfg.trigger, forKey: "deck.v2.triggerModifier")
+        d.set(Double(cfg.launchDelay), forKey: "deck.v2.triggerDelayMs")
+        d.set(cfg.showClosed, forKey: "deck.v2.showClosedPinned")
+        d.set(cfg.hideActiveOnRetap, forKey: "deck.v2.hideActiveOnRetap")
+        d.set(cfg.hideOnModifierRelease, forKey: "deck.v2.hideOnModifierRelease")
+        d.set(cfg.mode == KeyMode.basic.rawValue ? "auto" : "custom", forKey: "deck.v2.bindingMode")
+        d.set(cfg.charMode, forKey: "deck.v2.charScope")
+        d.set(cfg.layout, forKey: "deck.v2.keyboardArea")
+        d.set(cfg.hudTheme, forKey: "deck.v2.hudTheme")
+        d.set(cfg.appearance.iconSize, forKey: "deck.v2.iconSize")
+        d.set(cfg.appearance.position, forKey: "deck.v2.hudPosition")
+        d.set(cfg.appearance.screen == "focus" ? "activeWindow" : cfg.appearance.screen,
+              forKey: "deck.v2.targetScreen")
+
+        let pinned: [[String: Any]] = (cfg.bindings ?? [:])
+            .filter { $0.value.pinned }
+            .compactMap { id, rec in
+                guard let key = KeyTable.label(at: rec.slot) as String?, !key.isEmpty else { return nil }
+                return ["bundleId": id, "name": id, "key": key]
+            }
+        d.set(pinned, forKey: "deck.v2.pinnedApps")
+
+        let silent: [[String: Any]] = cfg.silentApps.compactMap { id, mode in
+            guard SilentMode(rawValue: mode) != nil else { return nil }
+            return ["bundleId": id, "mode": mode]
+        }
+        d.set(silent, forKey: "deck.v2.silentApps")
+    }
+
+    private static func loadFromUserDefaults() -> DeckConfig? {
+        let d = UserDefaults.standard
+        guard d.string(forKey: "deck.v2.triggerModifier") != nil else { return nil }
+        var cfg = DeckConfig()
+        cfg.trigger = d.string(forKey: "deck.v2.triggerModifier") ?? TriggerKey.control.rawValue
+        cfg.launchDelay = Int(d.double(forKey: "deck.v2.triggerDelayMs"))
+        if d.object(forKey: "deck.v2.triggerDelayMs") == nil { cfg.launchDelay = 150 }
+        cfg.showClosed = d.object(forKey: "deck.v2.showClosedPinned") as? Bool ?? true
+        cfg.hideActiveOnRetap = d.object(forKey: "deck.v2.hideActiveOnRetap") as? Bool ?? true
+        cfg.hideOnModifierRelease = d.object(forKey: "deck.v2.hideOnModifierRelease") as? Bool ?? true
+        let bMode = d.string(forKey: "deck.v2.bindingMode") ?? "auto"
+        cfg.mode = bMode == "custom" ? KeyMode.advanced.rawValue : KeyMode.basic.rawValue
+        cfg.charMode = d.string(forKey: "deck.v2.charScope") ?? CharMode.both.rawValue
+        cfg.layout = d.string(forKey: "deck.v2.keyboardArea") ?? KeyLayout.left.rawValue
+        cfg.hudTheme = d.string(forKey: "deck.v2.hudTheme") ?? HUDTheme.dark.rawValue
+        cfg.appearance.iconSize = d.object(forKey: "deck.v2.iconSize") as? Double ?? 76
+        cfg.appearance.position = d.string(forKey: "deck.v2.hudPosition") ?? "center"
+        let screen = d.string(forKey: "deck.v2.targetScreen") ?? "mouse"
+        cfg.appearance.screen = screen == "activeWindow" ? "focus" : screen
+        if let arr = d.array(forKey: "deck.v2.silentApps") as? [[String: Any]] {
+            for item in arr {
+                guard let id = item["bundleId"] as? String,
+                      let mode = item["mode"] as? String,
+                      SilentMode(rawValue: mode) != nil else { continue }
+                cfg.silentApps[id] = mode
+            }
+        }
+        if let arr = d.array(forKey: "deck.v2.pinnedApps") as? [[String: Any]] {
+            var map: [String: SlotRecord] = [:]
+            for item in arr {
+                guard let id = item["bundleId"] as? String,
+                      let key = item["key"] as? String,
+                      let slot = KeyTable.slot(forLabel: key) else { continue }
+                map[id] = SlotRecord(slot: slot, lastUsed: 0, pinned: true)
+            }
+            cfg.bindings = map
+        }
+        return cfg
     }
 
     func save() {
@@ -300,6 +421,7 @@ final class ConfigStore {
         if let data = try? encoder.encode(config) {
             try? data.write(to: file)
         }
+        syncUserDefaults()
     }
 
     var diagnosticLogURL: URL { dir.appendingPathComponent("diagnostic.log") }
@@ -342,6 +464,44 @@ final class ConfigStore {
     var bindings: [String: SlotRecord] {
         get { config.bindings ?? [:] }
         set { config.bindings = newValue; save() }
+    }
+
+    var hideActiveOnRetap: Bool {
+        get { config.hideActiveOnRetap }
+        set { config.hideActiveOnRetap = newValue; save() }
+    }
+
+    var hideOnModifierRelease: Bool {
+        get { config.hideOnModifierRelease }
+        set { config.hideOnModifierRelease = newValue; save() }
+    }
+
+    var hudTheme: HUDTheme {
+        get { HUDTheme(rawValue: config.hudTheme) ?? .dark }
+        set { config.hudTheme = newValue.rawValue; save() }
+    }
+
+    var silentApps: [String: SilentMode] {
+        get {
+            var out: [String: SilentMode] = [:]
+            for (id, raw) in config.silentApps {
+                if let m = SilentMode(rawValue: raw) { out[id] = m }
+            }
+            return out
+        }
+    }
+
+    func silentMode(for bundleID: String) -> SilentMode? {
+        silentApps[bundleID]
+    }
+
+    func setSilentMode(_ mode: SilentMode?, for bundleID: String) {
+        if let mode = mode {
+            config.silentApps[bundleID] = mode.rawValue
+        } else {
+            config.silentApps.removeValue(forKey: bundleID)
+        }
+        save()
     }
 
     /// 当前生效的键池下标

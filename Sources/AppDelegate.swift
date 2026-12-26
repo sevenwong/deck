@@ -6,6 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hud = HUDController()
     private var retryTimer: Timer?
     private var didWarnPermission = false
+    private var isPaused = false
+    private var pauseMenuItem: NSMenuItem?
+    private var lastFrontmostBundleID: String?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
@@ -66,6 +69,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             runLaunchSelfTest()
             return
         }
+        if args.contains("--selftest-v2") {
+            runV2SelfTest()
+            return
+        }
 
         setupStatusItem()
         applyTrigger(ConfigStore.shared.trigger)
@@ -73,9 +80,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         RunningAppsTracker.shared.start()
 
         monitor.onShow = { [weak self] in self?.hud.show() }
-        monitor.onHide = { [weak self] in self?.hud.triggerReleased() }
+        monitor.onHide = { [weak self] in
+            guard let self = self else { return }
+            // 关闭「松开修饰键关闭面板」时保留悬浮，便于鼠标点选，按 Esc 或点击后收起
+            if ConfigStore.shared.hideOnModifierRelease { self.hud.triggerReleased() }
+        }
         monitor.onCancel = { [weak self] in self?.hud.hide() }
         monitor.onSelect = { [weak self] slot in self?.activate(slot: slot, via: "key") }
+        monitor.onDoubleTap = { [weak self] in self?.togglePause() }
+        monitor.silentGate = { _, _ in
+            let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+            return ConfigStore.shared.silentMode(for: front)
+        }
         hud.onSelect = { [weak self] index in
             guard let self = self, index >= 0, index < self.hud.currentItems.count else { return }
             self.activate(bundleID: self.hud.currentItems[index].bundleID, via: "click")
@@ -250,13 +266,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applyHotkeySettings() {
         monitor.trigger = ConfigStore.shared.trigger
         monitor.showDelay = ConfigStore.shared.launchDelay
+        monitor.paused = isPaused
         monitor.forceReset()
+        updatePauseUI()
+    }
+
+    // MARK: - 双击暂停 / 恢复
+
+    @objc private func togglePauseFromMenu() { togglePause() }
+
+    private func togglePause() {
+        isPaused.toggle()
+        monitor.paused = isPaused
+        monitor.forceReset()
+        hud.hide()
+        updatePauseUI()
+        DeckToast.shared.show(isPaused ? "Deck 已暂停" : "Deck 已恢复")
+        writeDiagnostic("doubleTap pause=\(isPaused)")
+    }
+
+    private func updatePauseUI() {
+        statusItem?.button?.alphaValue = isPaused ? 0.45 : 1.0
+        let verb = isPaused ? "恢复" : "暂停"
+        pauseMenuItem?.title = "\(verb) Deck (双击 \(ConfigStore.shared.trigger.symbol))"
     }
 
     // MARK: - 自检：合成按键，验证事件链路
 
     private func log(_ s: String) {
         FileHandle.standardError.write((s + "\n").data(using: .utf8)!)
+    }
+
+    /// 1.38 配置持久化 + 双击暂停状态机自检
+    private func runV2SelfTest() {
+        _ = ConfigStore.shared.trigger   // 先触发 14 项 deck.v2.* 同步
+        let d = UserDefaults.standard
+        let keys = ["deck.v2.triggerModifier", "deck.v2.triggerDelayMs",
+                    "deck.v2.showClosedPinned", "deck.v2.hideActiveOnRetap",
+                    "deck.v2.hideOnModifierRelease", "deck.v2.bindingMode",
+                    "deck.v2.charScope", "deck.v2.keyboardArea", "deck.v2.pinnedApps",
+                    "deck.v2.silentApps", "deck.v2.hudTheme", "deck.v2.iconSize",
+                    "deck.v2.hudPosition", "deck.v2.targetScreen"]
+        let missing = keys.filter { d.object(forKey: $0) == nil }
+        log("v2 config keys missing=\(missing)")
+        guard missing.isEmpty else { exit(2) }
+
+        monitor.trigger = ConfigStore.shared.trigger
+        monitor.watchdogEnabled = false
+        monitor.paused = false
+        var doubleTaps = 0
+        monitor.onDoubleTap = { doubleTaps += 1 }
+        guard monitor.start() else { log("v2 tap create failed"); exit(3) }
+
+        let src = CGEventSource(stateID: .hidSystemState)
+        let code = CGKeyCode(monitor.trigger.keycodes[0])
+        let flag = monitor.trigger.flag
+        func post(_ flags: CGEventFlags) {
+            guard let e = CGEvent(keyboardEventSource: src, virtualKey: code, keyDown: true) else { return }
+            e.type = .flagsChanged
+            e.flags = flags
+            e.post(tap: .cghidEventTap)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { post(flag) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { post([]) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.48) { post(flag) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.60) { post([]) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            self.log("v2 doubleTaps=\(doubleTaps)")
+            exit(doubleTaps == 1 ? 0 : 4)
+        }
     }
 
     private func runSelfTest() {
@@ -544,6 +622,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func openApp(_ target: DisplayItem, source: String, detail: String) {
         guard let url = target.url else { return }
+        let front = NSWorkspace.shared.frontmostApplication
+        // 重复按键隐藏当前前台应用，把焦点交还上一个应用
+        if ConfigStore.shared.hideActiveOnRetap,
+           (source == "key" || source == "click"),
+           front?.bundleIdentifier == target.bundleID,
+           let prev = lastFrontmostBundleID, prev != target.bundleID,
+           let prevURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: prev) {
+            writeDiagnostic("retap hide \(target.name), restore \(prev)")
+            let cfg = NSWorkspace.OpenConfiguration()
+            cfg.activates = true
+            NSWorkspace.shared.openApplication(at: prevURL, configuration: cfg)
+            return
+        }
+        if let fid = front?.bundleIdentifier, fid != target.bundleID {
+            lastFrontmostBundleID = fid
+        }
         writeDiagnostic("activate \(source) \(detail) -> \(target.name) (\(target.bundleID)) running=\(target.isRunning)")
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
@@ -589,6 +683,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let menu = NSMenu()
+        let pause = NSMenuItem(title: "暂停 Deck", action: #selector(togglePauseFromMenu), keyEquivalent: "")
+        pause.target = self
+        menu.addItem(pause)
+        pauseMenuItem = pause
+        menu.addItem(.separator())
+
         let prefs = NSMenuItem(title: "偏好设置…", action: #selector(openPreferences), keyEquivalent: ",")
         prefs.target = self
         menu.addItem(prefs)
@@ -610,6 +710,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         item.menu = menu
         statusItem = item
+        updatePauseUI()
     }
 
     @objc private func openPreferences() {

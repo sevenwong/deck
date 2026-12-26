@@ -180,12 +180,13 @@ private final class BindingRowView: DeckFlippedView {
         }
         addSubview(bg)
 
-        // 角标
+        // 角标（必须捕获角标视图自身的 bounds；闭包里的 self 是 BindingRowView）
         let badgeRect = NSRect(x: 6, y: 9, width: 32, height: 30)
         let badge = DeckClickableView(); badge.frame = badgeRect
+        let badgeBounds = badge.bounds
         badge.drawCallback = { [weak self] in
             guard let self = self else { return }
-            let badgeRect = self.bounds
+            let badgeRect = badgeBounds
             var fill = DeckPalette.fill
             var stroke: NSColor? = DeckPalette.cardBorder
             var text = DeckPalette.muted
@@ -218,9 +219,10 @@ private final class BindingRowView: DeckFlippedView {
         // 图标
         let icRect = NSRect(x: 52, y: 9, width: 30, height: 30)
         let ic = DeckFlippedView(); ic.frame = icRect
+        let icBounds = ic.bounds
         ic.drawCallback = { [weak self] in
             guard let self = self else { return }
-            let b = self.bounds
+            let b = icBounds
             if !self.row.running { NSGraphicsContext.current?.cgContext.setAlpha(0.52) }
             drawRoundRect(b, radius: 7, fill: DeckPalette.tile(self.row.name),
                           stroke: DeckPalette.rgb(255, 255, 255, 0.25), lineWidth: 0.5)
@@ -323,6 +325,8 @@ final class PreferencesWindowController: NSWindowController {
     // 通用页控件
     private let loginSwitch = DeckSwitch()
     private let showClosedSwitch = DeckSwitch()
+    private let hideOnReleaseSwitch = DeckSwitch()
+    private let retapHideSwitch = DeckSwitch()
     private let delaySlider = NSSlider()
     private let delayValue = NSTextField(labelWithString: "")
 
@@ -347,6 +351,7 @@ final class PreferencesWindowController: NSWindowController {
     private var lookStage = DeckHUDStage()
 
     // 外观页控件
+    private let themePopup = DeckPopUpButton()
     private let iconSizeSlider = NSSlider()
     private let iconSizeValue = NSTextField(labelWithString: "")
     private let positionPopup = DeckPopUpButton()
@@ -436,6 +441,10 @@ final class PreferencesWindowController: NSWindowController {
         loginSwitch.target = self; loginSwitch.action = #selector(loginToggled)
         showClosedSwitch.frame = NSRect(x: 0, y: 0, width: 36, height: 21)
         showClosedSwitch.target = self; showClosedSwitch.action = #selector(showClosedToggled)
+        hideOnReleaseSwitch.frame = NSRect(x: 0, y: 0, width: 36, height: 21)
+        hideOnReleaseSwitch.target = self; hideOnReleaseSwitch.action = #selector(hideOnReleaseToggled)
+        retapHideSwitch.frame = NSRect(x: 0, y: 0, width: 36, height: 21)
+        retapHideSwitch.target = self; retapHideSwitch.action = #selector(retapHideToggled)
         delaySlider.cell = DeckSliderCell()
         delaySlider.minValue = 0; delaySlider.maxValue = 400
         delaySlider.isContinuous = true
@@ -485,8 +494,11 @@ final class PreferencesWindowController: NSWindowController {
     }
 
     private func setupLookControls() {
+        themePopup.addItems(withTitles: HUDTheme.allCases.map { $0.label })
+        themePopup.target = self; themePopup.action = #selector(appearanceChanged)
+        themePopup.frame = NSRect(x: 0, y: 0, width: 184, height: 26)
         iconSizeSlider.cell = DeckSliderCell()
-        iconSizeSlider.minValue = 32; iconSizeSlider.maxValue = 96
+        iconSizeSlider.minValue = 32; iconSizeSlider.maxValue = 120
         iconSizeSlider.isContinuous = true
         iconSizeSlider.target = self; iconSizeSlider.action = #selector(appearanceChanged)
         iconSizeSlider.frame = NSRect(x: 0, y: 0, width: 132, height: 20)
@@ -530,10 +542,13 @@ final class PreferencesWindowController: NSWindowController {
         let store = ConfigStore.shared
         loginSwitch.isOn = store.launchAtLogin
         showClosedSwitch.isOn = store.showClosed
+        hideOnReleaseSwitch.isOn = store.hideOnModifierRelease
+        retapHideSwitch.isOn = store.hideActiveOnRetap
         delaySlider.integerValue = store.launchDelay
         delayValue.stringValue = "\(store.launchDelay) ms"
+        themePopup.selectItem(at: HUDTheme.allCases.firstIndex(of: store.hudTheme) ?? 1)
         let a = store.appearance
-        iconSizeSlider.doubleValue = min(max(a.iconSize, 32), 96)
+        iconSizeSlider.doubleValue = min(max(a.iconSize, 32), 120)
         iconSizeValue.stringValue = "\(Int(a.iconSize)) px"
         positionPopup.selectItem(at: ["center", "bottom", "top"].firstIndex(of: a.position) ?? 0)
         screenPopup.selectItem(at: ["mouse", "main", "focus"].firstIndex(of: a.screen) ?? 0)
@@ -612,8 +627,9 @@ final class PreferencesWindowController: NSWindowController {
         generalPane.addSubview(deckSectionHeader("行为与启动", nil, width: w))
         y += 28
 
+        let behaviorH: CGFloat = 62 * 5 + 16
         let behaviorCard = DeckCard()
-        behaviorCard.frame = NSRect(x: 0, y: y, width: w, height: 186)
+        behaviorCard.frame = NSRect(x: 0, y: y, width: w, height: behaviorH)
         let sliderWrap = DeckFlippedView()
         sliderWrap.frame = NSRect(x: 0, y: 0, width: 150 + 8 + 46, height: 22)
         sliderWrap.addSubview(delaySlider)
@@ -624,18 +640,89 @@ final class PreferencesWindowController: NSWindowController {
         let rows = [
             deckCardRow(title: "登录时自动启动", sub: "保持后台常驻，随时响应触发键",
                         control: loginSwitch, width: w, height: 62),
-            deckCardRow(title: "按住触发键后延迟显示面板", sub: "避免快速组合键时面板闪烁",
+            deckCardRow(title: "按住触发键后延迟显示面板", sub: "0–400 ms 步长 50 ms，避免快速组合键时闪烁",
                         control: sliderWrap, width: w, height: 62),
             deckCardRow(title: "高级模式下显示未打开的已固定应用",
                         sub: "以半透明角标显示，按下对应键可直接启动",
-                        control: showClosedSwitch, width: w, height: 62, last: true)
+                        control: showClosedSwitch, width: w, height: 62),
+            deckCardRow(title: "松开修饰键关闭面板",
+                        sub: "关闭后面板保持悬浮，便于鼠标点选，按 Esc 收起",
+                        control: hideOnReleaseSwitch, width: w, height: 62),
+            deckCardRow(title: "重复按键隐藏当前应用",
+                        sub: "目标应用已在前台时再次按键，将其隐藏并交还上一应用",
+                        control: retapHideSwitch, width: w, height: 62, last: true)
         ]
         for (i, r) in rows.enumerated() {
             r.frame.origin.y = 8 + CGFloat(i) * 62
             behaviorCard.addSubview(r)
         }
         generalPane.addSubview(behaviorCard)
-        y += 186 + 20
+        y += behaviorH + 20
+
+        // 静默应用两级模式
+        generalPane.addSubview(deckSectionHeader("静默应用",
+            "按应用决定按下触发键时是否避让，双击触发键可全局暂停 / 恢复。", width: w))
+        y += 46
+
+        let silents = ConfigStore.shared.silentApps.sorted { $0.key < $1.key }
+        let silentH: CGFloat = 48 + max(48, CGFloat(silents.count) * 42) + 12
+        let silentCard = DeckCard()
+        silentCard.frame = NSRect(x: 0, y: y, width: w, height: silentH)
+        let addSilent = DeckButton(); addSilent.style = .primary
+        addSilent.titleText = "+ 添加静默应用"
+        addSilent.frame = NSRect(x: w - 136, y: 12, width: 120, height: 28)
+        addSilent.onClick = { [weak self] in self?.addSilentAppClicked() }
+        silentCard.addSubview(addSilent)
+        let hint = NSTextField(labelWithString: "仅隐藏面板：不弹 HUD 仍静默切换  ·  完全禁用：事件直接放行")
+        hint.font = .systemFont(ofSize: 11)
+        hint.textColor = DeckPalette.sub
+        hint.frame = NSRect(x: 16, y: 20, width: w - 164, height: 16)
+        silentCard.addSubview(hint)
+
+        if silents.isEmpty {
+            let empty = NSTextField(labelWithString: "暂无静默应用")
+            empty.font = .systemFont(ofSize: 12)
+            empty.textColor = DeckPalette.muted
+            empty.alignment = .center
+            empty.frame = NSRect(x: 16, y: 60, width: w - 32, height: 22)
+            silentCard.addSubview(empty)
+        } else {
+            for (i, entry) in silents.enumerated() {
+                let ry = 50 + CGFloat(i) * 42
+                let name = RunningAppsTracker.shared.boundRowsName(entry.key)
+                let label = NSTextField(labelWithString: name)
+                label.font = .systemFont(ofSize: 12, weight: .medium)
+                label.textColor = DeckPalette.text
+                label.lineBreakMode = .byTruncatingTail
+                label.frame = NSRect(x: 16, y: ry + 10, width: w - 430, height: 18)
+                silentCard.addSubview(label)
+
+                let b1 = DeckButton(); b1.style = .pill(active: entry.value == .hidePanel)
+                b1.titleText = "仅隐藏面板"; b1.fontSize = 11
+                b1.frame = NSRect(x: w - 408, y: ry + 6, width: 112, height: 28)
+                b1.onClick = { [weak self] in
+                    ConfigStore.shared.setSilentMode(.hidePanel, for: entry.key)
+                    self?.rebuildGeneral()
+                }
+                let b2 = DeckButton(); b2.style = .pill(active: entry.value == .disable)
+                b2.titleText = "完全禁用"; b2.fontSize = 11
+                b2.frame = NSRect(x: w - 288, y: ry + 6, width: 96, height: 28)
+                b2.onClick = { [weak self] in
+                    ConfigStore.shared.setSilentMode(.disable, for: entry.key)
+                    self?.rebuildGeneral()
+                }
+                let remove = DeckButton(); remove.style = .danger
+                remove.titleText = "移除"; remove.fontSize = 11
+                remove.frame = NSRect(x: w - 184, y: ry + 6, width: 68, height: 28)
+                remove.onClick = { [weak self] in
+                    ConfigStore.shared.setSilentMode(nil, for: entry.key)
+                    self?.rebuildGeneral()
+                }
+                silentCard.addSubview(b1); silentCard.addSubview(b2); silentCard.addSubview(remove)
+            }
+        }
+        generalPane.addSubview(silentCard)
+        y += silentH + 20
 
         generalPane.frame = NSRect(x: 20, y: 0, width: w, height: y)
     }
@@ -941,15 +1028,18 @@ final class PreferencesWindowController: NSWindowController {
             "调整下方参数可实时预览面板尺寸与位置。", width: w))
         y += 46
 
+        let cardH: CGFloat = 62 * 4 + 16
         let card = DeckCard()
-        card.frame = NSRect(x: 0, y: y, width: w, height: 186)
+        card.frame = NSRect(x: 0, y: y, width: w, height: cardH)
         let sliderWrap = DeckFlippedView()
         sliderWrap.frame = NSRect(x: 0, y: 0, width: 184, height: 22)
         iconSizeSlider.frame = NSRect(x: 0, y: 1, width: 132, height: 20)
         iconSizeValue.frame = NSRect(x: 142, y: 1, width: 42, height: 20)
         sliderWrap.addSubview(iconSizeSlider); sliderWrap.addSubview(iconSizeValue)
         let rows = [
-            deckCardRow(title: "图标大小", sub: "影响面板中每个应用图标的视觉尺寸",
+            deckCardRow(title: "外观主题", sub: "跟随系统或指定面板明暗毛玻璃",
+                        control: themePopup, width: w, height: 62),
+            deckCardRow(title: "图标大小", sub: "32–120 px，步长 4 px（76 px 为默认基准）",
                         control: sliderWrap, width: w, height: 62),
             deckCardRow(title: "显示位置", sub: "面板呼出时在屏幕上的默认锚点",
                         control: positionPopup, width: w, height: 62),
@@ -961,7 +1051,7 @@ final class PreferencesWindowController: NSWindowController {
             card.addSubview(r)
         }
         lookPane.addSubview(card)
-        y += 186 + 12
+        y += cardH + 12
 
         lookStage.frame = NSRect(x: (w - 704) / 2, y: y, width: 704, height: 240)
         configureStage(lookStage, iconSize: min(max(ConfigStore.shared.appearance.iconSize, 32), 96), limit: 6)
@@ -992,6 +1082,34 @@ final class PreferencesWindowController: NSWindowController {
     @objc private func showClosedToggled() {
         ConfigStore.shared.showClosed = showClosedSwitch.isOn
         rebuildKeys()
+    }
+    @objc private func hideOnReleaseToggled() {
+        ConfigStore.shared.hideOnModifierRelease = hideOnReleaseSwitch.isOn
+    }
+    @objc private func retapHideToggled() {
+        ConfigStore.shared.hideActiveOnRetap = retapHideSwitch.isOn
+    }
+
+    @objc private func addSilentAppClicked() {
+        stopCapture()
+        let panel = NSOpenPanel()
+        panel.title = "选择要静默的应用（可多选）"
+        panel.prompt = "添加"
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.allowedContentTypes = [.application]
+        let finish: (NSApplication.ModalResponse) -> Void = { [weak self] response in
+            guard let self = self, response == .OK else { return }
+            for url in panel.urls {
+                guard let id = Bundle(url: url)?.bundleIdentifier else { continue }
+                ConfigStore.shared.setSilentMode(.hidePanel, for: id)
+            }
+            self.rebuildGeneral()
+        }
+        if let window = window { panel.beginSheetModal(for: window, completionHandler: finish) }
+        else { finish(panel.runModal()) }
     }
     @objc private func runSelfCheck() {
         (NSApp.delegate as? AppDelegate)?.performSelfCheck { ok, _ in
@@ -1113,11 +1231,14 @@ final class PreferencesWindowController: NSWindowController {
 
     @objc private func appearanceChanged() {
         var a = ConfigStore.shared.appearance
-        a.iconSize = iconSizeSlider.doubleValue
+        let stepped = round((iconSizeSlider.doubleValue - 32) / 4) * 4 + 32
+        a.iconSize = min(120, max(32, stepped))
+        iconSizeSlider.doubleValue = a.iconSize
         iconSizeValue.stringValue = "\(Int(a.iconSize)) px"
         a.position = ["center", "bottom", "top"][positionPopup.indexOfSelectedItem]
         a.screen = ["mouse", "main", "focus"][screenPopup.indexOfSelectedItem]
         ConfigStore.shared.appearance = a
+        ConfigStore.shared.hudTheme = HUDTheme.allCases[themePopup.indexOfSelectedItem]
         rebuildLook()
     }
 }
