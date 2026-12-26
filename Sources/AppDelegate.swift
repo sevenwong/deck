@@ -141,6 +141,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.monitor.onHide = savedHide
             self.monitor.onAnyEvent = nil
             let detail = "ax=\(AXIsProcessTrusted()) listen=\(CGPreflightListenEventAccess()) tapRunning=\(self.monitor.isRunning) eventsReceived=\(received)"
+            if received {
+                NotificationCenter.default.post(name: NSNotification.Name("DeckPermissionReady"), object: nil)
+            }
             done(received, detail)
         }
     }

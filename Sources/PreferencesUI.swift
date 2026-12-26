@@ -1,10 +1,18 @@
 import AppKit
 
-// MARK: - 色板：严格对齐 deck.html 的 CSS 变量与具体填充色
+// MARK: - 色板：严格对齐 Deck 1.38 UI 规范的浅/深色 Design Tokens
 
 enum DeckPalette {
     static func rgb(_ r: UInt8, _ g: UInt8, _ b: UInt8, _ a: CGFloat = 1) -> NSColor {
         NSColor(srgbRed: CGFloat(r) / 255, green: CGFloat(g) / 255, blue: CGFloat(b) / 255, alpha: a)
+    }
+
+    static var isDark: Bool {
+        NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    private static func pick(_ light: NSColor, _ dark: NSColor) -> NSColor {
+        isDark ? dark : light
     }
 
     /// 应用列表彩色图标底（对齐设计稿的彩色色块）
@@ -17,47 +25,57 @@ enum DeckPalette {
         return colors[Int(h % UInt64(colors.count))]
     }
 
-    static let canvas        = rgb(232, 233, 237)   // #e8e9ed
-    static let winBG         = rgb(245, 245, 247)   // #f5f5f7
-    static let titleTop      = rgb(240, 240, 243)   // #f0f0f3
-    static let titleBottom   = rgb(231, 231, 235)   // #e7e7eb
-    static let card          = rgb(255, 255, 255)   // #ffffff
-    static let cardBorder    = rgb(0, 0, 0, 0.08)   // rgba(0,0,0,.08)
-    static let divider       = rgb(0, 0, 0, 0.06)   // rgba(0,0,0,.06)
-    static let text          = rgb(29, 29, 31)      // #1d1d1f
-    static let sub           = rgb(110, 110, 115)   // #6e6e73
-    static let muted         = rgb(142, 142, 147)   // #8e8e93
-    static let blue          = rgb(0, 122, 255)     // #007aff
-    static let blueHover     = rgb(0, 107, 224)     // #006be0
-    static let blueSoft      = rgb(235, 244, 255)   // #ebf4ff
-    static let blueBorder    = rgb(0, 122, 255, 0.28)
-    static let green         = rgb(40, 180, 76)     // #28b44c
-    static let greenSoft     = rgb(234, 249, 238)   // #eaf9ee
-    static let amber         = rgb(217, 119, 6)     // #d97706
-    static let amberSoft     = rgb(254, 246, 230)   // #fef6e6
-    static let amberBorder   = rgb(217, 119, 6, 0.30)
-    static let amberText     = rgb(120, 53, 15)     // #78350f
-    static let red           = rgb(255, 59, 48)     // #ff3b30
-    static let redSoft       = rgb(255, 240, 239)   // #fff0ef
-    static let redBorder     = rgb(255, 59, 48, 0.25)
-    static let fill          = rgb(236, 236, 239)   // #ececef
-    static let segTrack      = rgb(242, 242, 245)   // #f2f2f5
-    static let kbdBox        = rgb(249, 249, 251)   // #f9f9fb
-    static let keyOff        = rgb(234, 234, 239)   // #eaeaef
-    static let keyOffText    = rgb(169, 169, 178)   // #a9a9b2
-    static let trigIdle      = rgb(250, 250, 252)   // #fafafc
-    static let tagAutoBG     = rgb(239, 239, 244)   // #efeff4
-    static let tagAutoText   = rgb(99, 99, 102)     // #636366
-    static let switchOff     = rgb(209, 209, 214)   // #d1d1d6
-    static let stageTop      = rgb(37, 41, 54)      // #252936
-    static let stageBottom   = rgb(22, 24, 34)      // #161822
-    static let hudBar        = rgb(36, 36, 40, 0.86)
-    static let hudBorder     = rgb(255, 255, 255, 0.14)
-    static let lightRed      = rgb(255, 95, 87)     // #ff5f57
-    static let lightYellow   = rgb(254, 188, 46)    // #febc2e
-    static let lightGreen    = rgb(40, 200, 64)     // #28c840
+    static var canvas: NSColor      { pick(rgb(232, 233, 237), rgb(24, 24, 26)) }       // #e8e9ed / #18181a
+    static var winBG: NSColor       { pick(rgb(245, 245, 247), rgb(28, 28, 30)) }       // #f5f5f7 / #1c1c1e
+    static var titleTop: NSColor    { pick(rgb(240, 240, 243), rgb(44, 44, 46)) }       // #f0f0f3 / #2c2c2e
+    static var titleBottom: NSColor { pick(rgb(231, 231, 235), rgb(38, 38, 40)) }       // #e7e7eb / #262628
+    static var card: NSColor        { pick(.white, rgb(44, 44, 46)) }                   // #ffffff / #2c2c2e
+    static var cardBorder: NSColor  { pick(rgb(0, 0, 0, 0.08), rgb(255, 255, 255, 0.10)) }
+    static var divider: NSColor     { pick(rgb(0, 0, 0, 0.06), rgb(255, 255, 255, 0.08)) }
+    static var text: NSColor        { pick(rgb(29, 29, 31), rgb(245, 245, 247)) }       // #1d1d1f / #f5f5f7
+    static var sub: NSColor         { pick(rgb(110, 110, 115), rgb(161, 161, 166)) }    // #6e6e73 / #a1a1a6
+    static var muted: NSColor       { pick(rgb(142, 142, 147), rgb(142, 142, 147)) }    // #8e8e93
+    static var blue: NSColor        { rgb(0, 122, 255) }                                // #007aff
+    static var blueHover: NSColor   { rgb(0, 107, 224) }                                // #006be0
+    static var blueSoft: NSColor    { pick(rgb(235, 244, 255), rgb(0, 122, 255, 0.16)) }
+    static var blueBorder: NSColor  { pick(rgb(0, 122, 255, 0.28), rgb(0, 122, 255, 0.40)) }
+    static var green: NSColor       { rgb(40, 180, 76) }                                // #28b44c
+    static var greenSoft: NSColor   { pick(rgb(234, 249, 238), rgb(40, 180, 76, 0.16)) }
+    static var amber: NSColor       { rgb(217, 119, 6) }                                // #d97706
+    static var amberSoft: NSColor   { pick(rgb(254, 246, 230), rgb(217, 119, 6, 0.18)) }
+    static var amberBorder: NSColor { pick(rgb(217, 119, 6, 0.30), rgb(217, 119, 6, 0.40)) }
+    static var amberText: NSColor   { pick(rgb(120, 53, 15), rgb(251, 191, 36)) }       // #78350f / #fbbf24
+    static var red: NSColor         { rgb(255, 59, 48) }                                // #ff3b30
+    static var redSoft: NSColor     { pick(rgb(255, 240, 239), rgb(255, 59, 48, 0.16)) }
+    static var redBorder: NSColor   { pick(rgb(255, 59, 48, 0.25), rgb(255, 59, 48, 0.40)) }
+    static var fill: NSColor        { pick(rgb(236, 236, 239), rgb(58, 58, 60)) }       // #ececef / #3a3a3c
+    static var segTrack: NSColor    { pick(rgb(242, 242, 245), rgb(44, 44, 46)) }       // #f2f2f5 / #2c2c2e
+    static var kbdBox: NSColor      { pick(rgb(249, 249, 251), rgb(36, 36, 40)) }       // #f9f9fb / #242428
+    static var keyOff: NSColor      { pick(rgb(234, 234, 239), rgb(58, 58, 60)) }       // #eaeaef / #3a3a3c
+    static var keyOffText: NSColor  { pick(rgb(169, 169, 178), rgb(142, 142, 147)) }
+    static var trigIdle: NSColor    { pick(rgb(250, 250, 252), rgb(44, 44, 46)) }       // #fafafc / #2c2c2e
+    static var tagAutoBG: NSColor   { pick(rgb(239, 239, 244), rgb(58, 58, 60)) }       // #efeff4 / #3a3a3c
+    static var tagAutoText: NSColor { pick(rgb(99, 99, 102), rgb(161, 161, 166)) }
+    static var switchOff: NSColor   { pick(rgb(209, 209, 214), rgb(72, 72, 74)) }       // #d1d1d6 / #48484a
+    static var stageTop      = rgb(37, 41, 54)                                 // #252936
+    static var stageBottom   = rgb(22, 24, 34)                                 // #161822
+    static var hudBar        = rgb(36, 36, 40, 0.86)
+    static var hudBorder     = rgb(255, 255, 255, 0.14)
+    static var lightRed      = rgb(255, 95, 87)     // #ff5f57
+    static var lightYellow   = rgb(254, 188, 46)    // #febc2e
+    static var lightGreen    = rgb(40, 200, 64)     // #28c840
 
-    // 键帽渐变端点
+    // 36 键左右手分区（左手蓝 / 右手绿）
+    static var leftKeySoft: NSColor  { pick(rgb(235, 244, 255), rgb(0, 122, 255, 0.18)) }
+    static var leftKeyText: NSColor  { pick(rgb(0, 81, 179), rgb(108, 180, 255)) }    // #0051b3
+    static var rightKeySoft: NSColor { pick(rgb(240, 253, 244), rgb(40, 180, 76, 0.18)) }
+    static var rightKeyText: NSColor { pick(rgb(22, 101, 52), rgb(110, 231, 160)) }   // #166534
+    static var leftKeyTop    = rgb(0, 122, 255)
+    static var leftKeyBot    = rgb(0, 107, 224)
+    static var rightKeyTop   = rgb(40, 180, 76)
+    static var rightKeyBot   = rgb(32, 155, 64)
+
+    // 键帽渐变端点（占用总览）
     static let alphaKeyTop   = rgb(26, 136, 255)    // #1a88ff
     static let alphaKeyBot   = rgb(0, 112, 236)     // #0070ec
     static let numKeyTop     = rgb(50, 199, 89)     // #32c759
@@ -163,8 +181,8 @@ final class DeckButton: NSControl {
 
         switch style {
         case .normal:
-            fill = hover ? DeckPalette.rgb(245, 245, 247) : .white
-            stroke = hover ? DeckPalette.rgb(0, 0, 0, 0.22) : DeckPalette.rgb(0, 0, 0, 0.14)
+            fill = hover ? DeckPalette.fill : DeckPalette.card
+            stroke = DeckPalette.cardBorder
             radius = 7
         case .primary:
             fill = hover ? DeckPalette.blueHover : DeckPalette.blue
@@ -172,40 +190,43 @@ final class DeckButton: NSControl {
             radius = 7
             weight = .medium
         case .ghost:
-            fill = hover ? DeckPalette.rgb(0, 0, 0, 0.05) : .clear
+            fill = hover ? DeckPalette.fill : .clear
             text = hover ? DeckPalette.text : DeckPalette.sub
             radius = 6
         case .danger:
-            fill = hover ? DeckPalette.rgb(255, 229, 227) : DeckPalette.redSoft
+            fill = DeckPalette.redSoft
             stroke = DeckPalette.redBorder
             text = DeckPalette.red
         case .recording:
-            fill = DeckPalette.red
-            text = .white
+            fill = DeckPalette.blueSoft
+            stroke = DeckPalette.blue
+            text = DeckPalette.blue
             radius = 7
         case .pill(let active):
-            fill = active ? DeckPalette.blueSoft : (hover ? DeckPalette.rgb(247, 247, 250) : .white)
-            stroke = active ? DeckPalette.blue : (hover ? DeckPalette.rgb(0, 0, 0, 0.18) : DeckPalette.rgb(0, 0, 0, 0.11))
-            text = active ? DeckPalette.blue : DeckPalette.rgb(58, 58, 60)
+            fill = active ? DeckPalette.blueSoft : (hover ? DeckPalette.fill : DeckPalette.card)
+            stroke = active ? DeckPalette.blue : DeckPalette.cardBorder
+            text = active ? DeckPalette.blue : DeckPalette.text
             radius = 8
             weight = active ? .semibold : .medium
         case .fpill(let active):
-            fill = active ? .white : (hover ? DeckPalette.rgb(0, 0, 0, 0.04) : .clear)
+            fill = active ? DeckPalette.card : (hover ? DeckPalette.fill : .clear)
             text = active ? DeckPalette.text : DeckPalette.sub
             radius = 6
             weight = active ? .semibold : .medium
         case .pinAction:
-            fill = hover ? DeckPalette.rgb(220, 236, 255) : DeckPalette.blueSoft
+            fill = DeckPalette.blueSoft
             stroke = DeckPalette.blueBorder
             text = DeckPalette.blue
         case .keepTemp:
-            fill = .white
+            fill = DeckPalette.card
             stroke = DeckPalette.blueBorder
             text = DeckPalette.blue
             radius = 7
         }
+        var isRecording = false
+        if case .recording = style { isRecording = true }
         drawRoundRect(r, radius: radius, fill: fill, stroke: stroke,
-                      lineWidth: isActivePill ? 1.0 : 0.5)
+                      lineWidth: isActivePill ? 1.0 : (isRecording ? 1.5 : 0.5))
         let font = NSFont.systemFont(ofSize: fontSize, weight: weight)
         drawCentered(titleText, in: r, font: font, color: text)
     }
@@ -278,24 +299,27 @@ final class DeckKeyboardStrip: DeckFlippedView {
                 let rect = NSRect(x: x, y: y, width: keyW, height: keyH)
                 let r: CGFloat = 6
 
-                var stroke = DeckPalette.rgb(0, 0, 0, 0.06)
+                let stroke = DeckPalette.cardBorder
                 var text = DeckPalette.keyOffText
                 var isGradient = false
-                var gradTop = DeckPalette.alphaKeyTop
-                var gradBot = DeckPalette.alphaKeyBot
+                var gradTop = DeckPalette.leftKeyTop
+                var gradBot = DeckPalette.leftKeyBot
+                var softFill: NSColor? = nil
+                var softStroke: NSColor? = nil
 
                 if style == .pool {
+                    // 规范图 2：左手区蓝 / 右手区绿；数字实色，字母浅底描边
                     if enabledSlots.contains(i) {
-                        isGradient = true
                         if def.isDigit {
-                            gradTop = DeckPalette.numKeyTop; gradBot = DeckPalette.numKeyBot
+                            isGradient = true
+                            gradTop = def.isLeft ? DeckPalette.leftKeyTop : DeckPalette.rightKeyTop
+                            gradBot = def.isLeft ? DeckPalette.leftKeyBot : DeckPalette.rightKeyBot
+                            text = .white
                         } else {
-                            gradTop = DeckPalette.alphaKeyTop; gradBot = DeckPalette.alphaKeyBot
+                            softFill = def.isLeft ? DeckPalette.leftKeySoft : DeckPalette.rightKeySoft
+                            softStroke = def.isLeft ? DeckPalette.blue : DeckPalette.green
+                            text = def.isLeft ? DeckPalette.leftKeyText : DeckPalette.rightKeyText
                         }
-                        stroke = def.isDigit
-                            ? DeckPalette.rgb(20, 128, 48, 0.45)
-                            : DeckPalette.rgb(0, 85, 204, 0.5)
-                        text = .white
                     } else {
                         drawRoundRect(rect, radius: r, fill: DeckPalette.keyOff, stroke: stroke)
                     }
@@ -303,21 +327,22 @@ final class DeckKeyboardStrip: DeckFlippedView {
                     if pinnedSlots.contains(i) {
                         isGradient = true
                         gradTop = DeckPalette.pinKeyTop; gradBot = DeckPalette.pinKeyBot
-                        stroke = DeckPalette.rgb(17, 17, 17)
                         text = .white
                     } else if autoSlots.contains(i) {
                         drawRoundRect(rect, radius: r, fill: DeckPalette.blueSoft,
                                       stroke: DeckPalette.blueBorder, lineWidth: 0.5)
                         text = DeckPalette.blue
                     } else {
-                        drawRoundRect(rect, radius: r, fill: .white,
-                                      stroke: DeckPalette.rgb(0, 0, 0, 0.12), lineWidth: 0.5)
+                        drawRoundRect(rect, radius: r, fill: DeckPalette.card,
+                                      stroke: DeckPalette.cardBorder, lineWidth: 0.5)
                         text = DeckPalette.sub
                     }
                 }
                 if isGradient {
                     drawVerticalGradient(gradTop, gradBot, in: rect, radius: r)
                     drawRoundRect(rect, radius: r, fill: nil, stroke: stroke, lineWidth: 0.5)
+                } else if let sf = softFill {
+                    drawRoundRect(rect, radius: r, fill: sf, stroke: softStroke, lineWidth: 1.2)
                 }
                 drawCentered(def.label, in: rect, font: .boldSystemFont(ofSize: 11.5), color: text)
             }
@@ -397,7 +422,7 @@ final class DeckTopBar: DeckFlippedView {
         let tabsX = (bounds.width - tabsW) / 2
         let tabsY: CGFloat = 13
         drawRoundRect(NSRect(x: tabsX, y: tabsY, width: tabsW, height: tabH),
-                      radius: 9, fill: DeckPalette.rgb(0, 0, 0, 0.055))
+                      radius: 9, fill: DeckPalette.fill)
 
         tabFrames = []
         for (i, title) in tabTitles.enumerated() {
@@ -411,25 +436,25 @@ final class DeckTopBar: DeckFlippedView {
                 sh.shadowBlurRadius = 3
                 sh.shadowOffset = NSSize(width: 0, height: -1)
                 NSGraphicsContext.saveGraphicsState(); sh.set()
-                drawRoundRect(r, radius: 7, fill: .white,
-                              stroke: DeckPalette.rgb(0, 0, 0, 0.04), lineWidth: 0.5)
+                drawRoundRect(r, radius: 7, fill: DeckPalette.card,
+                              stroke: DeckPalette.cardBorder, lineWidth: 0.5)
                 NSGraphicsContext.restoreGraphicsState()
             }
             drawCentered(title, in: r,
                          font: .systemFont(ofSize: 12.5, weight: active ? .semibold : .medium),
-                         color: active ? DeckPalette.text : (hoverTab == i ? DeckPalette.text : DeckPalette.rgb(72, 72, 74)))
+                         color: active || hoverTab == i ? DeckPalette.text : DeckPalette.sub)
         }
 
-        // 右侧状态胶囊
+        // 右侧状态胶囊（绿色圆点 = 权限就绪，授权后仅保留此圆点传递状态）
         let pillW: CGFloat = 104, pillH: CGFloat = 20
         let pill = NSRect(x: bounds.width - pillW - 16, y: (bounds.height - pillH) / 2,
                           width: pillW, height: pillH)
-        drawRoundRect(pill, radius: 10, fill: DeckPalette.rgb(0, 0, 0, 0.045))
+        drawRoundRect(pill, radius: 10, fill: DeckPalette.fill)
         let dot = NSRect(x: pill.minX + 9, y: pill.midY - 3, width: 6, height: 6)
         NSColor.white.setFill(); NSBezierPath(ovalIn: dot).fill()
         DeckPalette.green.setFill(); NSBezierPath(ovalIn: dot.insetBy(dx: 0.5, dy: 0.5)).fill()
         drawLeft(statusText, in: NSRect(x: pill.minX + 20, y: pill.minY, width: pillW - 25, height: pillH),
-                 font: .systemFont(ofSize: 11, weight: .medium), color: DeckPalette.rgb(72, 72, 74))
+                 font: .systemFont(ofSize: 11, weight: .medium), color: DeckPalette.sub)
     }
 }
 
@@ -676,7 +701,7 @@ func deckLegend(_ items: [(String, NSColor, Bool)], width: CGFloat) -> NSView {
         let local = NSRect(x: 0, y: 0, width: 9, height: 9)
         dv.drawCallback = {
             if dashed {
-                drawRoundRect(local, radius: 2, fill: .white, stroke: color, lineWidth: 1)
+                drawRoundRect(local, radius: 2, fill: DeckPalette.card, stroke: color, lineWidth: 1)
             } else {
                 drawRoundRect(local, radius: 3, fill: color)
             }
@@ -728,7 +753,7 @@ final class DeckSliderCell: NSSliderCell {
 final class DeckPopUpButton: NSPopUpButton {
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.insetBy(dx: 0.25, dy: 0.25)
-        drawRoundRect(r, radius: 7, fill: .white, stroke: DeckPalette.rgb(0, 0, 0, 0.16))
+        drawRoundRect(r, radius: 7, fill: DeckPalette.card, stroke: DeckPalette.cardBorder)
         let title = self.titleOfSelectedItem ?? ""
         drawLeft(title, in: NSRect(x: 10, y: 0, width: r.width - 28, height: r.height),
                  font: .systemFont(ofSize: 12), color: DeckPalette.text)

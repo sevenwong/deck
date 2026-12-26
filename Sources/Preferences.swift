@@ -32,18 +32,18 @@ private final class ModeChoiceView: DeckFlippedView {
             sh.shadowBlurRadius = 4
             sh.shadowOffset = NSSize(width: 0, height: -1)
             NSGraphicsContext.saveGraphicsState(); sh.set()
-            drawRoundRect(r, radius: 8, fill: .white,
-                          stroke: DeckPalette.rgb(0, 0, 0, 0.05), lineWidth: 0.5)
+            drawRoundRect(r, radius: 8, fill: DeckPalette.card,
+                          stroke: DeckPalette.cardBorder, lineWidth: 0.5)
             NSGraphicsContext.restoreGraphicsState()
         } else if hover {
-            drawRoundRect(r, radius: 8, fill: DeckPalette.rgb(0, 0, 0, 0.03))
+            drawRoundRect(r, radius: 8, fill: DeckPalette.fill)
         }
 
         let iconBox = NSRect(x: 12, y: 12, width: 30, height: 30)
         drawRoundRect(iconBox, radius: 8,
-                      fill: active ? DeckPalette.blueSoft : DeckPalette.rgb(0, 0, 0, 0.05))
+                      fill: active ? DeckPalette.blueSoft : DeckPalette.fill)
         drawCentered(symbol, in: iconBox, font: .systemFont(ofSize: 15, weight: .semibold),
-                     color: active ? DeckPalette.blue : DeckPalette.rgb(99, 99, 102))
+                     color: active ? DeckPalette.blue : DeckPalette.sub)
 
         let textX: CGFloat = 52
         let titleFont = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
@@ -97,17 +97,16 @@ private final class TriggerChoiceView: DeckFlippedView {
     override func draw(_ dirtyRect: NSRect) {
         let r = bounds.insetBy(dx: 0.25, dy: 0.25)
         let fill: NSColor = active ? DeckPalette.blueSoft
-            : (hover ? DeckPalette.rgb(242, 242, 247) : DeckPalette.trigIdle)
-        let stroke: NSColor = active ? DeckPalette.blue
-            : (hover ? DeckPalette.rgb(0, 0, 0, 0.18) : DeckPalette.rgb(0, 0, 0, 0.10))
+            : (hover ? DeckPalette.fill : DeckPalette.trigIdle)
+        let stroke: NSColor = active ? DeckPalette.blue : DeckPalette.cardBorder
         drawRoundRect(r, radius: 10, fill: fill, stroke: stroke, lineWidth: active ? 1 : 0.5)
 
         let sym = NSRect(x: (bounds.width - 36) / 2, y: 12, width: 36, height: 32)
         drawRoundRect(sym, radius: 7,
-                      fill: active ? DeckPalette.blue : .white,
-                      stroke: active ? .clear : DeckPalette.rgb(0, 0, 0, 0.12))
+                      fill: active ? DeckPalette.blue : DeckPalette.card,
+                      stroke: active ? .clear : DeckPalette.cardBorder)
         if active {
-            drawRoundRect(sym.insetBy(dx: 0, dy: 24), radius: 2, fill: DeckPalette.rgb(0, 0, 0, 0.06))
+            drawRoundRect(sym.insetBy(dx: 0, dy: 24), radius: 2, fill: DeckPalette.divider)
         }
         drawCentered(symbol, in: sym, font: .systemFont(ofSize: 16, weight: .medium),
                      color: active ? .white : DeckPalette.text)
@@ -167,8 +166,8 @@ private final class BindingRowView: DeckFlippedView {
         bg.drawCallback = { [weak self] in
             guard let self = self else { return }
             if self.row.recording {
-                drawRoundRect(rowRect, radius: 7, fill: DeckPalette.rgb(255, 248, 247),
-                              stroke: DeckPalette.rgb(255, 59, 48, 0.28), lineWidth: 1)
+                drawRoundRect(rowRect, radius: 7, fill: DeckPalette.blueSoft,
+                              stroke: DeckPalette.blue, lineWidth: 1.5)
             } else if self.hover {
                 drawRoundRect(rowRect, radius: 7, fill: DeckPalette.kbdBox)
             }
@@ -188,26 +187,28 @@ private final class BindingRowView: DeckFlippedView {
             guard let self = self else { return }
             let badgeRect = self.bounds
             var fill = DeckPalette.fill
-            var stroke: NSColor? = DeckPalette.rgb(0, 0, 0, 0.16)
+            var stroke: NSColor? = DeckPalette.cardBorder
             var text = DeckPalette.muted
             var textSize: CGFloat = 10
             if self.row.recording {
-                fill = DeckPalette.red; stroke = DeckPalette.red; text = .white
+                fill = DeckPalette.blueSoft; stroke = DeckPalette.blue; text = DeckPalette.blue; textSize = 14
             } else if self.row.tag == "固定" {
-                fill = DeckPalette.text; stroke = nil; text = .white; textSize = 12.5
+                fill = DeckPalette.text; stroke = nil
+                text = DeckPalette.isDark ? DeckPalette.winBG : .white; textSize = 12.5
             } else if self.row.tag == "临时" {
                 fill = DeckPalette.blueSoft; stroke = DeckPalette.blueBorder; text = DeckPalette.blue; textSize = 12.5
             }
             if self.row.tag == "固定" || self.row.tag == "临时" || self.row.recording {
-                drawRoundRect(badgeRect, radius: 7, fill: fill, stroke: stroke, lineWidth: 0.5)
+                drawRoundRect(badgeRect, radius: 7, fill: fill, stroke: stroke,
+                              lineWidth: self.row.recording ? 1.5 : 0.5)
             } else {
                 // 虚线边框
                 let p = NSBezierPath(roundedRect: badgeRect, xRadius: 7, yRadius: 7)
                 p.setLineDash([2, 2], count: 2, phase: 0)
                 fill.setFill(); p.fill()
-                DeckPalette.rgb(0, 0, 0, 0.16).setStroke(); p.lineWidth = 0.5; p.stroke()
+                DeckPalette.cardBorder.setStroke(); p.lineWidth = 0.5; p.stroke()
             }
-            let t = self.row.recording ? "按键" : (self.row.key.isEmpty ? "无" : self.row.key)
+            let t = self.row.recording ? "⌨" : (self.row.key.isEmpty ? "无" : self.row.key)
             drawCentered(t, in: badgeRect, font: .boldSystemFont(ofSize: textSize), color: text)
         }
         badge.resetCursorRects()
@@ -243,39 +244,44 @@ private final class BindingRowView: DeckFlippedView {
         if !row.running { name.alphaValue = 0.52 }
         addSubview(name)
 
-        let stateText = row.running
-            ? (row.pinned ? "运行中" : (row.key.isEmpty ? "运行中 · 暂无空键" : "运行中 · 临时占用 \(row.key)"))
-            : "未打开（按键可直接启动）"
+        let stateText = row.recording
+            ? "请直接按下 A–Z 或 0–9（Esc 取消）"
+            : (row.running
+                ? (row.pinned ? "运行中" : (row.key.isEmpty ? "运行中 · 暂无空键" : "运行中 · 临时占用 \(row.key)"))
+                : "未打开（按键可直接启动）")
         let state = NSTextField(labelWithString: stateText)
         state.font = .systemFont(ofSize: 10.5)
-        state.textColor = DeckPalette.muted
-        state.frame = NSRect(x: infoX, y: 27, width: w - infoX - 210, height: 14)
-        if !row.running { state.alphaValue = 0.52 }
+        state.textColor = row.recording ? DeckPalette.blue : DeckPalette.muted
+        state.frame = NSRect(x: row.recording ? infoX : infoX + 10, y: 27,
+                             width: w - infoX - 210, height: 14)
+        if !row.running && !row.recording { state.alphaValue = 0.52 }
         addSubview(state)
 
-        state.frame = NSRect(x: infoX + 10, y: 27, width: w - infoX - 220, height: 14)
-        let runDot = DeckFlippedView(); runDot.frame = NSRect(x: infoX, y: 32, width: 5, height: 5)
-        runDot.drawCallback = { [weak self] in
-            (self?.row.running == true ? DeckPalette.green : DeckPalette.rgb(184, 184, 190)).setFill()
-            NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: 5, height: 5)).fill()
-        }
-        addSubview(runDot)
+        if !row.recording {
+            let runDot = DeckFlippedView(); runDot.frame = NSRect(x: infoX, y: 32, width: 5, height: 5)
+            runDot.drawCallback = { [weak self] in
+                (self?.row.running == true ? DeckPalette.green : DeckPalette.rgb(184, 184, 190)).setFill()
+                NSBezierPath(ovalIn: NSRect(x: 0, y: 0, width: 5, height: 5)).fill()
+            }
+            addSubview(runDot)
 
-        // 类型标签（设计稿：固定 / 临时 / 已满 pill，紧贴操作按钮左侧）
-        let tagText = row.tag == "临时" ? "临时" : (row.tag == "已满" ? "已满" : "固定")
-        let tagW: CGFloat = 36
-        let tagRect = NSRect(x: w - 120 - tagW, y: 15, width: tagW, height: 18)
-        let tag = DeckFlippedView(); tag.frame = tagRect
-        let tagBounds = tag.bounds
-        tag.drawCallback = {
-            let bg: NSColor = tagText == "固定" ? DeckPalette.text
-                : (tagText == "临时" ? DeckPalette.tagAutoBG : DeckPalette.amberSoft)
-            let fg: NSColor = tagText == "固定" ? .white
-                : (tagText == "临时" ? DeckPalette.tagAutoText : DeckPalette.amber)
-            drawRoundRect(tagBounds, radius: 9, fill: bg)
-            drawCentered(tagText, in: tagBounds, font: .boldSystemFont(ofSize: 10), color: fg)
+            // 类型标签（固定 / 临时 / 已满 pill，紧贴操作按钮左侧）
+            let tagText = row.tag == "临时" ? "临时" : (row.tag == "已满" ? "已满" : "固定")
+            let tagW: CGFloat = 36
+            let tagRect = NSRect(x: w - 120 - tagW, y: 15, width: tagW, height: 18)
+            let tag = DeckFlippedView(); tag.frame = tagRect
+            let tagBounds = tag.bounds
+            tag.drawCallback = {
+                let bg: NSColor = tagText == "固定" ? DeckPalette.text
+                    : (tagText == "临时" ? DeckPalette.tagAutoBG : DeckPalette.amberSoft)
+                let fg: NSColor = tagText == "固定"
+                    ? (DeckPalette.isDark ? DeckPalette.winBG : .white)
+                    : (tagText == "临时" ? DeckPalette.tagAutoText : DeckPalette.amberText)
+                drawRoundRect(tagBounds, radius: 9, fill: bg)
+                drawCentered(tagText, in: tagBounds, font: .boldSystemFont(ofSize: 10), color: fg)
+            }
+            addSubview(tag)
         }
-        addSubview(tag)
 
         // 操作按钮（右对齐）
         func addBtn(_ title: String, _ style: DeckButton.Style, _ width: CGFloat,
@@ -289,10 +295,10 @@ private final class BindingRowView: DeckFlippedView {
         }
         var right: CGFloat = w - 6
         if row.recording {
+            right = addBtn("取消", .ghost, 48, right, onCancelRecord)
             if !row.key.isEmpty {
                 right = addBtn("保留 \(row.key)", .keepTemp, 64, right, onPinCurrent)
             }
-            right = addBtn("按新键…", .recording, 76, right, onCancelRecord)
         } else if row.pinned {
             right = addBtn("解除", .ghost, 44, right, onUnpin)
             right = addBtn("改键", .normal, 50, right, onRebind)
@@ -349,14 +355,16 @@ final class PreferencesWindowController: NSWindowController {
     private let contentWidth: CGFloat = 740
 
     private init() {
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 720),
-                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 680),
+                           styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                            backing: .buffered, defer: false)
         win.title = "Deck 偏好设置"
         win.titleVisibility = .hidden
         win.titlebarAppearsTransparent = true
+        win.appearance = nil   // 跟随系统浅/深色外观
         win.backgroundColor = DeckPalette.winBG
-        win.minSize = NSSize(width: 700, height: 340)
+        win.minSize = NSSize(width: 780, height: 680)
+        win.maxSize = NSSize(width: 780, height: 680)
         win.isReleasedWhenClosed = false
         for b in [.closeButton, .miniaturizeButton, .zoomButton] as [NSWindow.ButtonType] {
             win.standardWindowButton(b)?.isHidden = true
@@ -386,14 +394,14 @@ final class PreferencesWindowController: NSWindowController {
         setupLookControls()
 
         let root = DeckFlippedView()
-        root.frame = NSRect(x: 0, y: 0, width: 780, height: 720)
+        root.frame = NSRect(x: 0, y: 0, width: 780, height: 680)
         root.autoresizingMask = [.width, .height]
         root.wantsLayer = true
         root.layer?.backgroundColor = DeckPalette.winBG.cgColor
         topBar.frame = NSRect(x: 0, y: 0, width: 780, height: 52)
         topBar.autoresizingMask = [.width]
         root.addSubview(topBar)
-        scroller.frame = NSRect(x: 0, y: 52, width: 780, height: 668)
+        scroller.frame = NSRect(x: 0, y: 52, width: 780, height: 628)
         scroller.autoresizingMask = [.width, .height]
         root.addSubview(scroller)
         win.contentView = root
@@ -401,6 +409,22 @@ final class PreferencesWindowController: NSWindowController {
         switchTab(0)
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification,
             object: win, queue: .main) { [weak self] _ in self?.stopCapture() }
+        NSApp.addObserver(self, forKeyPath: #keyPath(NSApplication.effectiveAppearance),
+                          options: [.new], context: nil)
+        NotificationCenter.default.addObserver(forName: NSNotification.Name("DeckPermissionReady"),
+            object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, self.window?.isVisible == true else { return }
+            self.refresh()
+        }
+    }
+
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?,
+                               change: [NSKeyValueChangeKey : Any]?, context: UnsafeMutableRawPointer?) {
+        if keyPath == #keyPath(NSApplication.effectiveAppearance) {
+            refresh()
+        } else {
+            super.observeValue(forKeyPath: keyPath, of: object, change: change, context: context)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -465,22 +489,22 @@ final class PreferencesWindowController: NSWindowController {
         iconSizeSlider.minValue = 32; iconSizeSlider.maxValue = 96
         iconSizeSlider.isContinuous = true
         iconSizeSlider.target = self; iconSizeSlider.action = #selector(appearanceChanged)
-        iconSizeSlider.frame = NSRect(x: 0, y: 0, width: 150, height: 20)
+        iconSizeSlider.frame = NSRect(x: 0, y: 0, width: 132, height: 20)
         iconSizeValue.font = .monospacedDigitSystemFont(ofSize: 11.5, weight: .regular)
         iconSizeValue.textColor = DeckPalette.sub
         iconSizeValue.alignment = .right
-        iconSizeValue.frame = NSRect(x: 0, y: 0, width: 46, height: 20)
+        iconSizeValue.frame = NSRect(x: 142, y: 0, width: 42, height: 20)
         positionPopup.addItems(withTitles: ["屏幕居中", "靠近程序坞（底部）", "靠近菜单栏（顶部）"])
         positionPopup.target = self; positionPopup.action = #selector(appearanceChanged)
-        positionPopup.frame = NSRect(x: 0, y: 0, width: 160, height: 26)
+        positionPopup.frame = NSRect(x: 0, y: 0, width: 184, height: 26)
         screenPopup.addItems(withTitles: ["鼠标所在屏幕", "主显示器", "当前活跃窗口屏幕"])
         screenPopup.target = self; screenPopup.action = #selector(appearanceChanged)
-        screenPopup.frame = NSRect(x: 0, y: 0, width: 160, height: 26)
+        screenPopup.frame = NSRect(x: 0, y: 0, width: 184, height: 26)
     }
 
     // MARK: - Tab 切换
 
-    private func switchTab(_ index: Int, fit: Bool = true) {
+    private func switchTab(_ index: Int) {
         stopCapture()
         currentTab = max(0, min(2, index))
         topBar.selectedTab = currentTab
@@ -493,19 +517,6 @@ final class PreferencesWindowController: NSWindowController {
         scroller.documentView = [generalPane, keysPane, lookPane][currentTab]
         scroller.contentView.scroll(to: .zero)
         scroller.reflectScrolledClipView(scroller.contentView)
-        if fit { fitWindowToContent() }
-    }
-
-    /// 窗口高度随当前分页内容自适应（对齐 deck.html 的紧凑窗口），上限为屏幕可视高度的 88%
-    private func fitWindowToContent() {
-        guard let win = window else { return }
-        let paneH = [generalPane, keysPane, lookPane][currentTab].frame.height
-        let screenH = win.screen?.visibleFrame.height ?? 900
-        let desired = min(max(paneH + 52, 340), screenH * 0.94)
-        let f = win.frame
-        let dy = f.height - desired
-        win.setFrame(NSRect(x: f.origin.x, y: f.origin.y + dy, width: f.width, height: desired),
-                     display: true, animate: false)
     }
 
     private func updateStatusBar() {
@@ -514,6 +525,8 @@ final class PreferencesWindowController: NSWindowController {
     }
 
     func refresh() {
+        window?.backgroundColor = DeckPalette.winBG
+        window?.contentView?.layer?.backgroundColor = DeckPalette.winBG.cgColor
         let store = ConfigStore.shared
         loginSwitch.isOn = store.launchAtLogin
         showClosedSwitch.isOn = store.showClosed
@@ -525,7 +538,7 @@ final class PreferencesWindowController: NSWindowController {
         positionPopup.selectItem(at: ["center", "bottom", "top"].firstIndex(of: a.position) ?? 0)
         screenPopup.selectItem(at: ["mouse", "main", "focus"].firstIndex(of: a.screen) ?? 0)
         updateStatusBar()
-        switchTab(currentTab, fit: false)
+        switchTab(currentTab)
     }
 
     func show(tab: Int = 0) {
@@ -544,6 +557,34 @@ final class PreferencesWindowController: NSWindowController {
         let w = contentWidth
         var y: CGFloat = 18
         generalPane.subviews.forEach { $0.removeFromSuperview() }
+
+        // 规范：未授权置顶醒目，已授权彻底退场（仅留工具栏状态胶囊绿点）
+        if !AXIsProcessTrusted() {
+            let bannerH: CGFloat = 68
+            let banner = DeckFlippedView()
+            banner.frame = NSRect(x: 0, y: y, width: w, height: bannerH)
+            let bBounds = banner.bounds
+            banner.drawCallback = {
+                drawRoundRect(bBounds, radius: 10, fill: DeckPalette.amberSoft,
+                              stroke: DeckPalette.amberBorder, lineWidth: 1)
+            }
+            let title = NSTextField(labelWithString: "辅助功能权限未授予")
+            title.font = .systemFont(ofSize: 12.5, weight: .semibold)
+            title.textColor = DeckPalette.amberText
+            title.frame = NSRect(x: 14, y: 13, width: w - 180, height: 18)
+            let sub = NSTextField(labelWithString: "Deck 需要辅助功能权限才能监听触发键，请在系统设置中勾选 Deck。")
+            sub.font = .systemFont(ofSize: 11)
+            sub.textColor = DeckPalette.amberText
+            sub.frame = NSRect(x: 14, y: 36, width: w - 180, height: 18)
+            let open = DeckButton(); open.style = .normal; open.titleText = "打开系统设置"
+            open.frame = NSRect(x: w - 134, y: 20, width: 120, height: 28)
+            open.onClick = {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+            }
+            banner.addSubview(title); banner.addSubview(sub); banner.addSubview(open)
+            generalPane.addSubview(banner)
+            y += bannerH + 16
+        }
 
         generalPane.addSubview(deckSectionHeader("全局触发键",
             "左右两侧同名键均可触发，所有键位模式共用。", width: w))
@@ -658,7 +699,7 @@ final class PreferencesWindowController: NSWindowController {
             let kbdBox = DeckFlippedView(); kbdBox.frame = NSRect(x: 16, y: 82, width: w - 32, height: 190)
             kbdBox.drawCallback = {
                 drawRoundRect(NSRect(x: 0, y: 0, width: w - 32, height: 190), radius: 10,
-                              fill: DeckPalette.kbdBox, stroke: DeckPalette.rgb(0, 0, 0, 0.07))
+                              fill: DeckPalette.kbdBox, stroke: DeckPalette.cardBorder)
             }
             basicKeyboard.style = .pool
             basicKeyboard.enabledSlots = Set(store.keyPool)
@@ -667,7 +708,7 @@ final class PreferencesWindowController: NSWindowController {
 
             let legend = deckLegend([("字母", DeckPalette.blue, false),
                                      ("数字", DeckPalette.green, false),
-                                     ("停用", DeckPalette.rgb(225, 225, 230), false)], width: 220)
+                                     ("停用", DeckPalette.keyOff, false)], width: 220)
             legend.frame.origin = NSPoint(x: 10, y: 166)
             kbdBox.addSubview(legend)
             let pool = store.keyPool
@@ -758,13 +799,13 @@ final class PreferencesWindowController: NSWindowController {
             ovCard.addSubview(ovTitle)
             let ovLegend = deckLegend([("固定", DeckPalette.text, false),
                                        ("自动", DeckPalette.blueSoft, false),
-                                       ("空闲", DeckPalette.rgb(208, 208, 214), true)], width: 220)
+                                       ("空闲", DeckPalette.cardBorder, true)], width: 220)
             ovLegend.frame.origin = NSPoint(x: w - 236, y: 12)
             ovCard.addSubview(ovLegend)
             let ovBox = DeckFlippedView(); ovBox.frame = NSRect(x: 16, y: 36, width: w - 32, height: 158)
             ovBox.drawCallback = {
                 drawRoundRect(NSRect(x: 0, y: 0, width: w - 32, height: 158), radius: 10,
-                              fill: DeckPalette.kbdBox, stroke: DeckPalette.rgb(0, 0, 0, 0.07))
+                              fill: DeckPalette.kbdBox, stroke: DeckPalette.cardBorder)
             }
             advancedKeyboard.style = .occupancy
             advancedKeyboard.pinnedSlots = Set(all.filter { $0.pinned }.compactMap { $0.slot })
@@ -776,11 +817,11 @@ final class PreferencesWindowController: NSWindowController {
             y += 206 + 12
         }
 
-        keysStage.frame = NSRect(x: 0, y: y, width: w, height: 190)
-        configureStage(keysStage, iconSize: 40)
+        keysStage.frame = NSRect(x: (w - 704) / 2, y: y, width: 704, height: 240)
+        configureStage(keysStage, iconSize: 40, limit: 12)
         keysStage.relayout()
         keysPane.addSubview(keysStage)
-        y += 190 + 20
+        y += 240 + 20
 
         keysPane.frame = NSRect(x: 20, y: 0, width: w, height: y)
     }
@@ -850,7 +891,7 @@ final class PreferencesWindowController: NSWindowController {
         bindingContainer.frame = NSRect(x: 0, y: 0, width: w, height: max(276, y))
     }
 
-    private func configureStage(_ stage: DeckHUDStage, iconSize: CGFloat) {
+    private func configureStage(_ stage: DeckHUDStage, iconSize: CGFloat, limit: Int = 12) {
         let store = ConfigStore.shared
         let pool = store.keyPool
         let all = RunningAppsTracker.shared.displayItems
@@ -881,7 +922,7 @@ final class PreferencesWindowController: NSWindowController {
                                    kind: kind, closed: !app.isRunning))
             }
         }
-        stage.items = items
+        stage.items = Array(items.prefix(limit))
         stage.iconSize = iconSize
         stage.position = store.appearance.position
         stage.onCellClick = { item in
@@ -903,9 +944,9 @@ final class PreferencesWindowController: NSWindowController {
         let card = DeckCard()
         card.frame = NSRect(x: 0, y: y, width: w, height: 186)
         let sliderWrap = DeckFlippedView()
-        sliderWrap.frame = NSRect(x: 0, y: 0, width: 204, height: 22)
-        iconSizeSlider.frame = NSRect(x: 0, y: 1, width: 150, height: 20)
-        iconSizeValue.frame = NSRect(x: 158, y: 1, width: 46, height: 20)
+        sliderWrap.frame = NSRect(x: 0, y: 0, width: 184, height: 22)
+        iconSizeSlider.frame = NSRect(x: 0, y: 1, width: 132, height: 20)
+        iconSizeValue.frame = NSRect(x: 142, y: 1, width: 42, height: 20)
         sliderWrap.addSubview(iconSizeSlider); sliderWrap.addSubview(iconSizeValue)
         let rows = [
             deckCardRow(title: "图标大小", sub: "影响面板中每个应用图标的视觉尺寸",
@@ -922,11 +963,11 @@ final class PreferencesWindowController: NSWindowController {
         lookPane.addSubview(card)
         y += 186 + 12
 
-        lookStage.frame = NSRect(x: 0, y: y, width: w, height: 200)
-        configureStage(lookStage, iconSize: min(max(ConfigStore.shared.appearance.iconSize, 32), 96))
+        lookStage.frame = NSRect(x: (w - 704) / 2, y: y, width: 704, height: 240)
+        configureStage(lookStage, iconSize: min(max(ConfigStore.shared.appearance.iconSize, 32), 96), limit: 6)
         lookStage.relayout()
         lookPane.addSubview(lookStage)
-        y += 200 + 20
+        y += 240 + 20
 
         lookPane.frame = NSRect(x: 20, y: 0, width: w, height: y)
     }
@@ -942,7 +983,8 @@ final class PreferencesWindowController: NSWindowController {
         ConfigStore.shared.setLaunchAtLogin(loginSwitch.isOn)
     }
     @objc private func delayChanged() {
-        let v = Int(delaySlider.integerValue)
+        let v = Int(round(Double(delaySlider.integerValue) / 50.0)) * 50
+        delaySlider.integerValue = v
         delayValue.stringValue = "\(v) ms"
         ConfigStore.shared.launchDelay = v
         (NSApp.delegate as? AppDelegate)?.applyHotkeySettings()
